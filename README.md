@@ -57,7 +57,7 @@ test/         tests, with a fake sheet that runs the real script
 
 ## Results
 
-85 tests. They run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+86 tests. They run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 

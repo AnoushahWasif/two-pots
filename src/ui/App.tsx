@@ -84,6 +84,7 @@ const STATUS: Record<SyncStatus, string> = {
   idle: 'Saved to your sheet',
   syncing: 'Syncing…',
   offline: 'No connection',
+  blocked: "Can't reach your sheet. If your internet works, check the script's access is set to Anyone.",
   'wrong-key': 'The sheet refused this device. Its key may have changed.',
   failed: "The sheet didn't answer properly. Check the script is deployed for Anyone.",
 };
