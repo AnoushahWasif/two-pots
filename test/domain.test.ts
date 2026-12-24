@@ -5,6 +5,7 @@ import { readMessage, readMessages } from '../src/domain/bankMessage';
 import { localDate, realDate, validDate } from '../src/domain/dates';
 import { balances, DEFAULT_SETTINGS, EntrySchema, filterEntries, findDuplicate, overdrawnBy, owed, planSpent, setAside, type Plan } from '../src/domain/ledger';
 import { parseAmount, rupees } from '../src/domain/money';
+import { suggestEntries } from '../src/domain/suggest';
 import { makeEntry, opening } from './make';
 
 afterEach(() => vi.useRealTimers());
@@ -102,6 +103,26 @@ describe('ledger', () => {
     const recent = makeEntry({ other: -1, note: 'Tailor again', date: '2026-12-05' });
     expect(filterEntries([old, recent], { text: 'TAILOR', pot: null, category: null })).toEqual([recent, old]);
     expect(filterEntries([old, recent], { text: '', pot: 'mine', category: null })).toEqual([old]);
+  });
+});
+
+describe('suggestions', () => {
+  const taxi = (date: string, mine: number) => makeEntry({ mine, note: 'Taxi', category: 'Travel', date });
+  it('puts the most used first, with the latest amount', () => {
+    const entries = [taxi('2026-12-05', -700), taxi('2026-12-01', -500), makeEntry({ other: -900, note: 'Flowers', date: '2026-12-09' })];
+    expect(suggestEntries(entries, 'out', '')).toMatchObject([
+      { note: 'Taxi', pot: 'mine', category: 'Travel', amount: 700, times: 2 },
+      { note: 'Flowers', pot: 'other', amount: 900, times: 1 },
+    ]);
+  });
+  it('treats different capitals as one, and each pot separately', () => {
+    const entries = [taxi('2026-12-01', -500), makeEntry({ mine: -1, note: 'taxi ' }), makeEntry({ other: -1, note: 'Taxi' })];
+    expect(suggestEntries(entries, 'out', 'TAX').map((item) => [item.pot, item.times])).toEqual([['mine', 2], ['other', 1]]);
+  });
+  it('leaves out other kinds, split entries and entries without a name', () => {
+    const entries = [makeEntry({ kind: 'in', mine: 5, note: 'Pay' }), makeEntry({ kind: 'in', mine: 5, other: 5, note: 'Split' }), makeEntry({ mine: -5 })];
+    expect(suggestEntries(entries, 'out', '')).toEqual([]);
+    expect(suggestEntries(entries, 'in', '').map((item) => item.note)).toEqual(['Pay']);
   });
 });
 
