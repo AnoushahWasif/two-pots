@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Inbox inbox = new Inbox(this);
-        if (!inbox.asked()) {
+        if (BuildConfig.READS_SMS && !inbox.asked()) {
             // Not the root means the question is already on screen underneath.
             if (isTaskRoot()) startActivity(new Intent(this, SetupActivity.class));
             finish();

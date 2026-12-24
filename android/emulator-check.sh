@@ -30,7 +30,16 @@ tap() {
 adb shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"
 adb shell am set-debug-app --persistent com.android.chrome
 
+echo "== the version without SMS opens the page straight away"
 adb install two-pots.apk
+open_app
+sleep 8
+shot 0-plain
+in_page "document.title === 'Two Pots'"
+adb shell am force-stop com.android.chrome
+
+echo "== the version with SMS installs over it"
+adb install -r two-pots-sms.apk
 adb shell pm grant $APP android.permission.RECEIVE_SMS
 adb shell pm grant $APP android.permission.POST_NOTIFICATIONS
 
