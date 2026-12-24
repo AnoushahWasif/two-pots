@@ -22,7 +22,7 @@ Open <https://anoushahwasif.github.io/two-pots/> in Chrome, paste the address an
 2. Scan the code with the phone's camera, open it in **Chrome** and press **Connect**.
 3. Chrome menu **⋮ → Add to Home screen → Install**.
 
-## 4. Bank messages, captured automatically
+## 4. Bank messages, captured automatically (optional)
 
 A web page can't read SMS, so [MacroDroid](https://www.macrodroid.com/) forwards them. One macro is enough.
 
@@ -38,7 +38,7 @@ A web page can't read SMS, so [MacroDroid](https://www.macrodroid.com/) forwards
 
 Use the **SMS key** here, not the app key. It can only add messages.
 
-To check it, wait for the next bank message, or use MacroDroid's **Test actions**, then press **Sync now** in the app. "1 bank message needs a pot" should appear.
+To check it, put some plain text in the body, run MacroDroid's **Test actions**, and press **Sync now** in the app. Then put the SMS message text back. With the real setting a test run has no message to send. "1 bank message needs a pot" should appear.
 
 It only works for ordinary SMS, not RCS chat messages. Without MacroDroid you can still share a message to Two Pots from the Messages app, or paste it.
 
@@ -47,7 +47,7 @@ It only works for ordinary SMS, not RCS chat messages. Without MacroDroid you ca
 | The app says | Do this |
 |---|---|
 | The sheet refused this device | The key is wrong or was changed. Copy it again. |
-| The sheet didn't answer properly | Redo the deployment with **Who has access: Anyone**. |
+| Can't reach your sheet, or it didn't answer properly | Redo the deployment with **Who has access: Anyone**. |
 | These rows can't be read | Fix those rows in the sheet, for example a word in an amount column. |
 
 **Lost phone:** run `changeKeys` in Apps Script, then connect your devices and MacroDroid again.
