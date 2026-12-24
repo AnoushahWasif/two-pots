@@ -32,3 +32,17 @@ export function monthNumber(name: string): number | null {
   const index = MONTHS.findIndex((month) => month.toLowerCase() === name.slice(0, 3).toLowerCase());
   return index === -1 ? null : index + 1;
 }
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "2026-12" → "December 2026" */
+export function formatMonth(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  return `${MONTH_NAMES[number! - 1]} ${year}`;
+}
+
+export function addMonths(month: string, count: number): string {
+  const [year, number] = month.split('-').map(Number);
+  const total = year! * 12 + number! - 1 + count;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
