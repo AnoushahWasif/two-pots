@@ -23,23 +23,23 @@ Do this on each phone. All of them show the same data, and anyone connected can 
 1. On the laptop: **Settings → Connect another device**.
 2. Scan the code with the phone's camera, open it in **Chrome** and press **Connect**. The Android app uses this same connection, so Chrome has to stay installed.
 3. On the phone, open the [latest release](https://github.com/AnoushahWasif/two-pots/releases/latest), download `two-pots.apk` and open it. Android asks to allow installs from Chrome: allow it for this one install.
-4. Open **Two Pots**. It asks whether to read BAHL messages on this phone. Say **yes only on the phone that gets the shared account's messages**. Say no on every other phone, or someone's own bank messages end up in these pots.
+4. Open **Two Pots**.
 
 On Samsung, **Settings → Security and privacy → Auto Blocker** may have to be off while installing. Turn it back on afterwards.
-
-If Android refuses the SMS permission, open the phone's settings for Two Pots, tap **⋮ → Allow restricted settings**, and try again. Android does this for apps from outside the Play Store that ask for SMS.
-
-To change the choice later, long-press the app's icon and tap **Bank messages**.
 
 An iPhone, or a phone without the APK, can use the web page: Chrome menu **⋮ → Add to Home screen → Install**.
 
 ## 4. Bank messages
 
-With the Android app, a BAHL payment message brings up a notification. Tap it, then tap the pot.
+Copy the message and press **Paste message**. It reads who, how much and when, and you tap the pot.
 
-Without it, copy the message and press **Paste message**.
+### The version that reads messages by itself
 
-The app takes a message when it has an amount and mentions BAHL or AL Habib. If card payments come from a number whose messages don't say that, add the number under **Bank messages** (long-press the icon).
+`two-pots-sms.apk` in the same release shows a notification when BAHL texts about a payment. **Play Protect blocks it when it's installed from a download**, because scam apps ask for SMS too. It's there for people who build and install it themselves. Don't turn Play Protect off for it.
+
+It asks whether to read BAHL messages on this phone. Say **yes only on the phone that gets the shared account's messages**, or someone's own bank messages end up in these pots. To change the choice later, long-press the app's icon and tap **Bank messages**.
+
+It takes a message when it has an amount and mentions BAHL or AL Habib. If card payments come from a number whose messages don't say that, add the number under **Bank messages** (long-press the icon).
 
 ### Other ways in
 
