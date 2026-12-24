@@ -12,6 +12,7 @@ My bank account holds my money and money I look after for family, and the bank o
 
 - Two pots that always add up to the bank balance
 - Money in (to one pot or split), money out, and moves between pots
+- One-tap fill for things entered before
 - Borrowing between pots, tracked until it's paid back
 - Plans: set money aside and see what's still free to spend
 - Bank SMS captured by an automation app, shared or pasted; I choose the pot
@@ -58,7 +59,7 @@ test/         tests, with a fake sheet that runs the real script
 
 ## Results
 
-86 tests. They run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+90 tests. They run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 
