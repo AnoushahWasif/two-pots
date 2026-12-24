@@ -75,6 +75,12 @@ label, legend { font-weight: 600; font-size: 0.95rem; }
 .choice [data-value='mine'] input:checked + span { background: var(--mine); border-color: var(--mine); }
 .choice [data-value='other'] input:checked + span { background: var(--other); border-color: var(--other); }
 .choice input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.quick { display: flex; gap: 8px; overflow-x: auto; margin: 0 calc(var(--side) * -1); padding: 3px var(--side); scrollbar-width: none; }
+.quick button { flex: none; display: grid; justify-items: start; gap: 0; max-width: 220px; padding: 8px 16px; border-color: transparent; border-radius: 16px; text-align: left; }
+.quick strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.quick span { font-size: 0.85rem; font-weight: 400; }
+.quick .mine { background: var(--mine-tint); color: var(--mine); }
+.quick .other { background: var(--other-tint); color: var(--other); }
 .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 400; }
 .check input { width: 22px; height: 22px; flex: none; accent-color: var(--mine); }
 
@@ -157,6 +163,7 @@ nav [aria-current] .icon { stroke-width: 2.6; }
   .hero { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: center; padding-bottom: 44px; }
   .pots { margin: 0; }
   .art { width: min(100%, 190px); }
+  .quick { flex-wrap: wrap; margin: 0; padding: 0; }
   main > form, main > .stack { max-width: 580px; width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {

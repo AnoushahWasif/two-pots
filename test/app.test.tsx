@@ -54,6 +54,22 @@ describe('app', () => {
     expect(entries()[1]).toMatchObject({ kind: 'out', mine: 0, other: -25050 });
   });
 
+  it('repeats an earlier entry with one tap, keeping an amount already typed', async () => {
+    seed(opening(1000000, 0), makeEntry({ mine: -50000, note: 'Taxi', category: 'Travel' }));
+    start();
+    await user.click(button('Money out'));
+    await user.click(button(/Taxi.*Rs 500/));
+    expect(screen.getByLabelText('Amount')).toHaveValue('500');
+    await user.click(button('Save'));
+    await screen.findByText('In the bank');
+    expect(entries()[2]).toMatchObject({ mine: -50000, note: 'Taxi', category: 'Travel', date: localDate() });
+
+    await user.click(button('Money out'));
+    await user.type(screen.getByLabelText('Amount'), '620');
+    await user.click(button(/Taxi/));
+    expect(screen.getByLabelText('Amount')).toHaveValue('620');
+  });
+
   it('asks before a pot goes below zero, and saves nothing on Cancel', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     seed(opening(10000, 0));

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { localDate, validDate } from '../domain/dates';
 import { CATEGORIES, EntrySchema, overdrawnBy, potName, type Entry, type Ledger, type Pot } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
+import { suggestEntries, type Suggestion } from '../domain/suggest';
 import { AmountField, amountText, Choice, DateField, Field, potOptions, Problem } from './parts';
 
 type Where = Pot | 'both';
@@ -32,6 +33,21 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   const [problem, setProblem] = useState('');
 
   const usablePlans = plans.filter((plan) => plan.pot === where && (!plan.done || plan.id === draft.planId));
+
+  const isNew = draft.id === undefined && kind !== 'opening';
+  const suggestions = isNew
+    ? suggestEntries(ledger.entries, kind, note).filter((item) => item.note !== note || item.pot !== where)
+    : [];
+
+  function fill(item: Suggestion) {
+    setNote(item.note);
+    setWhere(item.pot);
+    setCategory(item.category);
+    setPlanId(item.planId ?? '');
+    // An amount already typed is this payment's real one.
+    if (!amount.trim()) setAmount(amountText(item.amount));
+    setProblem('');
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -67,6 +83,21 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   return (
     <form onSubmit={submit} className="stack">
       <AmountField label="Amount" value={amount} onChange={setAmount} />
+      <Field label={kind === 'out' ? 'What was it for?' : 'Where is it from?'}>
+        {(id) => <input id={id} maxLength={200} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />}
+      </Field>
+      {suggestions.length > 0 && (
+        <div className="quick" role="group" aria-label="Fill in from before">
+          {suggestions.map((item) => (
+            <button key={`${item.pot} ${item.note}`} type="button" className={item.pot} onClick={() => fill(item)}>
+              <strong>{item.note}</strong>
+              <span>
+                {potName(settings, item.pot)}, {rupees(item.amount)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <Choice<Where>
         label={kind === 'out' ? 'Which pot paid?' : 'Which pot is it for?'}
         options={kind === 'out' ? potOptions(settings) : [...potOptions(settings), { value: 'both', label: 'Split it' }]}
@@ -81,9 +112,6 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
           hint={rest >= 0 ? `${settings.mineName} gets ${rupees(rest)}` : undefined}
         />
       )}
-      <Field label={kind === 'out' ? 'What was it for?' : 'Where is it from?'}>
-        {(id) => <input id={id} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />}
-      </Field>
       {kind === 'out' && (
         <Field label="Category">
           {(id) => (
