@@ -11,6 +11,8 @@ import java.util.UUID;
 
 /** Messages waiting to be handed to the web app, and this phone's choices. */
 final class Inbox {
+    /** The notification that says something is waiting. */
+    static final int NOTICE = 1;
     private static final int MOST_AT_ONCE = 20;
     private final SharedPreferences prefs;
 

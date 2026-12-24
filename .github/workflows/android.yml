@@ -32,19 +32,26 @@ jobs:
         run: |
           printf %s "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
-      - run: gradle --no-daemon testDebugUnitTest lintRelease assembleRelease
+      - run: gradle --no-daemon testSmsDebugUnitTest lintPlainRelease lintSmsRelease assembleRelease
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-      - name: Show who signed it
+      - name: Check the signatures and permissions
         run: |
-          mv android/app/build/outputs/apk/release/app-release.apk two-pots.apk
-          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs two-pots.apk
-          sha256sum two-pots.apk
+          mv android/app/build/outputs/apk/plain/release/app-plain-release.apk two-pots.apk
+          mv android/app/build/outputs/apk/sms/release/app-sms-release.apk two-pots-sms.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          for apk in two-pots.apk two-pots-sms.apk; do
+            "${tools}apksigner" verify --print-certs $apk
+            "${tools}aapt2" dump permissions $apk
+          done
+          sha256sum two-pots*.apk
+          # Play Protect blocks the download if this one can ask for SMS.
+          if "${tools}aapt2" dump permissions two-pots.apk | grep -q SMS; then exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: apk
-          path: two-pots.apk
+          path: two-pots*.apk
 
   emulator:
     needs: build
@@ -85,6 +92,6 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: apk
-      - run: gh release create "$GITHUB_REF_NAME" two-pots.apk --repo "$GITHUB_REPOSITORY" --title "Two Pots for Android ${GITHUB_REF_NAME#android-v}" --notes "Download two-pots.apk on the phone and open it. Setup steps are in docs/SETUP.md."
+      - run: gh release create "$GITHUB_REF_NAME" two-pots.apk two-pots-sms.apk --repo "$GITHUB_REPOSITORY" --title "Two Pots for Android ${GITHUB_REF_NAME#android-v}" --notes "Download two-pots.apk on the phone and open it. two-pots-sms.apk also reads bank messages, but Play Protect blocks it as a download. Setup steps are in docs/SETUP.md."
         env:
           GH_TOKEN: ${{ github.token }}

@@ -42,7 +42,8 @@ Offline, step 2 waits. Each batch has an id and the script remembers the last 20
 - **Google Sheet as the database.** The owner can read, fix and export the data without the app, and it's free. It would be the wrong choice for more than one person or many thousands of rows.
 - **An entry stores what it did to each pot** (`mine`, `other`), not a type with special cases. Balances are plain sums, and a move that doesn't add up to zero is refused.
 - **Whole paisa in the app, rupees in the sheet.** Integers don't drift.
-- **The Android app is a shell around the web app** (a Trusted Web Activity). Web changes reach it without a new APK, and it shares Chrome's connection to the sheet. It exists because a web page can't read SMS. It holds no keys.
+- **The Android app is a shell around the web app** (a Trusted Web Activity). Web changes reach it without a new APK, and it shares Chrome's connection to the sheet. It holds no keys.
+- **Two versions of the Android app.** A web page can't read SMS, so one version does. Play Protect blocks downloaded apps that ask for SMS, so the main one doesn't ask. Same id and key: either installs over the other.
 - **One extra repo for the proof file.** Android opens the page without an address bar only if `anoushahwasif.github.io/.well-known/assetlinks.json` names the app's signing key, and that has to sit at the root of the site.
 - **The person picks the pot.** A bank message doesn't say whose money it was. Unclear directions, amounts and dates are left empty too.
 - **Bad rows in the sheet are listed on screen, not skipped quietly.** They're left out of the totals until fixed.

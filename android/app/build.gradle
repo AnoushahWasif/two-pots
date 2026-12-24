@@ -10,8 +10,19 @@ android {
         applicationId = 'io.github.anoushahwasif.twopots'
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = '1.0'
+        versionCode = 2
+        versionName = '1.1'
+    }
+
+    // Same id and key, so either one installs over the other and keeps its place on the phone.
+    flavorDimensions = ['messages']
+    productFlavors {
+        plain {
+            dimension = 'messages'
+        }
+        sms {
+            dimension = 'messages'
+        }
     }
 
     compileOptions {

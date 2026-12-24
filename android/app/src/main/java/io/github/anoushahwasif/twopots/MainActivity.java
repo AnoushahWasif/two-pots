@@ -24,9 +24,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         Inbox inbox = new Inbox(this);
-        if (!inbox.asked()) {
+        Intent question = Question.toAsk(this);
+        if (question != null) {
             // Not the root means the question is already on screen underneath.
-            if (isTaskRoot()) startActivity(new Intent(this, SetupActivity.class));
+            if (isTaskRoot()) startActivity(question);
             finish();
             return;
         }
@@ -42,7 +43,7 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
-        getSystemService(NotificationManager.class).cancel(SmsReceiver.NOTICE);
+        getSystemService(NotificationManager.class).cancel(Inbox.NOTICE);
 
         Uri address = Uri.parse(messages == null ? APP : APP + "#sms=" + Uri.encode(messages));
         launcher = new TwaLauncher(this, CHROME);

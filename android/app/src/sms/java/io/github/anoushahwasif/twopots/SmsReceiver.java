@@ -14,7 +14,6 @@ import android.provider.Telephony;
 import android.telephony.SmsMessage;
 
 public class SmsReceiver extends BroadcastReceiver {
-    static final int NOTICE = 1;
     private static final String CHANNEL = "bank";
 
     @Override
@@ -48,7 +47,7 @@ public class SmsReceiver extends BroadcastReceiver {
         PendingIntent open = PendingIntent.getActivity(
                 context, 0, MainActivity.fresh(context), PendingIntent.FLAG_IMMUTABLE);
         // No amount here: a notification can be read on a locked phone.
-        manager.notify(NOTICE, new Notification.Builder(context, CHANNEL)
+        manager.notify(Inbox.NOTICE, new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.notice)
                 .setColor(context.getColor(R.color.band))
                 .setContentTitle(context.getString(R.string.notice_title))
