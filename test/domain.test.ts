@@ -162,9 +162,20 @@ describe('monthly summary', () => {
   });
 });
 
-// Made-up wording: no real BAHL message was available when this was written.
 describe('bank messages', () => {
   const today = '2026-12-25';
+  // The bank's real wording for money in, with the details changed. The other messages here are made up.
+  it('reads everything in a transfer from someone', () => {
+    const text = 'Dear Customer, your BAHL A/C **0000 has been credited with Rs.67.00 via Fund Transfer from AHMED UL EXAMPLE, BAHL on 25/12/2026 02:59:22.';
+    expect(readMessage(text, today)).toMatchObject({ direction: 'in', amount: 6700, date: '2026-12-25', party: 'Ahmed Ul Example', skip: null, otherAmounts: false });
+  });
+  it.each([
+    ['PKR 500 debited from your account to SARA EXAMPLE on 24/12/2026', 'Sara Example'],
+    ['Your card was used for PKR 500 at KFC GULBERG on 24-12-2026 at 14:20', 'KFC Gulberg'],
+    ['PKR 500 sent to your A/C 1234 to Bilal Tailors via app', 'Bilal Tailors'],
+    ['PKR 500 debited at 14:20', ''],
+    ['PKR 500 withdrawn from ATM at LAHORE', 'Cash withdrawal'],
+  ])('finds who was paid in: %s', (text, party) => expect(readMessage(text, today).party).toBe(party));
   it('reads a card payment and its balance', () => {
     const read = readMessage('Your debit card was used for PKR 2,450.00 at SHOP on 24-Dec-2026. Available balance PKR 10,000.50', today);
     expect(read).toMatchObject({ direction: 'out', amount: 245000, date: '2026-12-24', balance: 1000050, skip: null, otherAmounts: false });

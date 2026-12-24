@@ -100,13 +100,44 @@ describe('app', () => {
     start();
     await user.click(button('1 bank message needs a pot'));
     expect(screen.getByText(/your pots will match the bank: Rs 7,550/)).toBeInTheDocument();
-    await user.click(button('Save'));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose a pot');
-    await user.click(screen.getByLabelText('Mine'));
-    await user.click(button('Save'));
-    expect(screen.getByText('No messages waiting.')).toBeInTheDocument();
-    expect(entries()[1]).toMatchObject({ kind: 'out', mine: -245000, date: localDate() });
+    await user.click(button('Mine'));
+    expect(await screen.findByText('In the bank')).toBeInTheDocument();
+    expect(entries()[1]).toMatchObject({ kind: 'out', mine: -245000, date: localDate(), note: 'Shop' });
     await vi.waitFor(() => expect(sheet.sync().data.messages).toEqual([]));
+  });
+
+  it('goes from a copied message to a saved entry in two taps, and remembers the pot', async () => {
+    seed(opening(1000000, 0));
+    start();
+    const copied = 'your BAHL A/C **0000 has been credited with Rs.67.00 via Fund Transfer from AHMED EXAMPLE, BAHL on 25/12/2025 02:59:22.';
+    await navigator.clipboard.writeText(copied);
+    await user.click(button('Paste message'));
+    expect(await screen.findByText('Rs 67 came in')).toBeInTheDocument();
+    expect(screen.getByText('From Ahmed Example, 25 Dec 2025')).toBeInTheDocument();
+    await user.click(button("Amma's"));
+    await screen.findByText('In the bank');
+    expect(entries()[1]).toMatchObject({ kind: 'in', other: 6700, note: 'Ahmed Example', date: '2025-12-25' });
+
+    await navigator.clipboard.writeText(copied.replace('67.00', '90.00'));
+    await user.click(button('Paste message'));
+    expect(await screen.findByRole('button', { name: /Amma's.*Same as last time/ })).toBeInTheDocument();
+  });
+
+  it('opens the empty form when something else was copied, without showing it', async () => {
+    seed(opening(1000000, 0));
+    start();
+    await navigator.clipboard.writeText('my-password');
+    await user.click(button('Paste message'));
+    expect(await screen.findByLabelText('Bank messages')).toHaveValue('');
+  });
+
+  it('asks for what an unclear message leaves out', async () => {
+    seed(opening(1000000, 0));
+    start('Card used for USD 75.00');
+    await user.click(button('Read messages'));
+    await user.click(button('Mine'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Type the amount');
+    expect(entries()).toHaveLength(1);
   });
 
   it('warns when the bank sent two messages for one payment', async () => {
