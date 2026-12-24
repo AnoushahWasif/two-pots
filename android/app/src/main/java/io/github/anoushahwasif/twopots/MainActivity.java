@@ -2,6 +2,7 @@ package io.github.anoushahwasif.twopots;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -24,7 +25,8 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         Inbox inbox = new Inbox(this);
         if (!inbox.asked()) {
-            startActivity(new Intent(this, SetupActivity.class));
+            // Not the root means the question is already on screen underneath.
+            if (isTaskRoot()) startActivity(new Intent(this, SetupActivity.class));
             finish();
             return;
         }
@@ -33,15 +35,25 @@ public class MainActivity extends Activity {
             finish();
             return;
         }
+        String messages = inbox.next();
+        if (!isTaskRoot()) {
+            // The page is already open underneath. Go back to it as it was, or start it again if there's something to hand over.
+            if (messages != null) startActivity(fresh(this));
+            finish();
+            return;
+        }
         getSystemService(NotificationManager.class).cancel(SmsReceiver.NOTICE);
 
-        String messages = inbox.next();
         Uri address = Uri.parse(messages == null ? APP : APP + "#sms=" + Uri.encode(messages));
         launcher = new TwaLauncher(this, CHROME);
         launcher.launch(new TrustedWebActivityIntentBuilder(address), null, null, () -> {
             if (messages != null) inbox.remove(messages);
             leaving = true;
         });
+    }
+
+    static Intent fresh(Context context) {
+        return new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
     }
 
     @Override

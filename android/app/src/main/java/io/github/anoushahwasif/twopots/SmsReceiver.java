@@ -46,7 +46,7 @@ public class SmsReceiver extends BroadcastReceiver {
         manager.createNotificationChannel(
                 new NotificationChannel(CHANNEL, context.getString(R.string.bank_messages), NotificationManager.IMPORTANCE_DEFAULT));
         PendingIntent open = PendingIntent.getActivity(
-                context, 0, new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
+                context, 0, MainActivity.fresh(context), PendingIntent.FLAG_IMMUTABLE);
         // No amount here: a notification can be read on a locked phone.
         manager.notify(NOTICE, new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.notice)

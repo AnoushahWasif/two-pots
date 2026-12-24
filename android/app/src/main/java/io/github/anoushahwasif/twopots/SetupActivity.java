@@ -105,7 +105,7 @@ public class SetupActivity extends Activity {
 
     private void done(boolean on) {
         new Inbox(this).choose(on, senders.getText().toString().trim());
-        startActivity(new Intent(this, MainActivity.class));
+        startActivity(MainActivity.fresh(this));
         finish();
     }
 }
