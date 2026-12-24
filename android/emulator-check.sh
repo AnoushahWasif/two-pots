@@ -13,6 +13,10 @@ tap() {
   adb shell input tap $(((left + right) / 2)) $(((top + bottom) / 2))
 }
 
+# A new emulator opens Chrome on its welcome screen, which a phone already in use has long passed.
+adb shell "echo '_ --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"
+adb shell am set-debug-app --persistent com.android.chrome
+
 adb install two-pots.apk
 adb shell pm grant $APP android.permission.RECEIVE_SMS
 adb shell pm grant $APP android.permission.POST_NOTIFICATIONS
@@ -50,7 +54,13 @@ adb logcat -c
 adb shell am start -W -n $APP/.MainActivity
 sleep 8
 shot 4-handed-over
-adb shell dumpsys activity activities | grep -oE 'dat=https://anoushahwasif[^ ]*' | sort -u | tee -a shots/activity.txt
+adb shell dumpsys activity activities | grep -E 'ResumedActivity|dat=http' | tee -a shots/activity.txt
+adb shell uiautomator dump /sdcard/ui.xml
+adb shell cat /sdcard/ui.xml > shots/page.xml
+adb shell dumpsys activity activities | grep 'topResumedActivity' | grep -q com.android.chrome
+grep -q 'Two Pots' shots/page.xml
+echo "== the notification goes away once the message is handed over"
+[ "$(waiting)" = 0 ]
 adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime" | tee shots/crashes.txt || true
 [ ! -s shots/crashes.txt ]
 echo "all checks passed"
