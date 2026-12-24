@@ -5,6 +5,16 @@ APP=io.github.anoushahwasif.twopots
 mkdir -p shots
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 waiting() { adb shell cmd notification list | grep -c "$APP" || true; }
+# Sends a text and waits until the phone has it, or "nothing happened" would prove nothing.
+text() {
+  adb emu sms send "$1" "$2"
+  for _ in $(seq 60); do
+    if adb shell content query --uri content://sms/inbox --projection body | grep -qF "$2"; then sleep 3; return; fi
+    sleep 1
+  done
+  echo "the text never arrived"
+  return 1
+}
 # The same way the home screen opens it.
 open_app() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $APP/.MainActivity; }
 in_page() { adb forward tcp:9222 localabstract:chrome_devtools_remote > /dev/null; node android/in-page.mjs "$1"; }
@@ -25,8 +35,7 @@ adb shell pm grant $APP android.permission.RECEIVE_SMS
 adb shell pm grant $APP android.permission.POST_NOTIFICATIONS
 
 echo "== nothing is read before the person says yes"
-adb emu sms send 8810 "your BAHL A/C **0000 has been credited with Rs.10.00"
-sleep 4
+text 8810 "your BAHL A/C **0000 has been credited with Rs.10.00"
 [ "$(waiting)" = 0 ]
 
 open_app
@@ -39,13 +48,11 @@ adb shell dumpsys activity activities | grep -E 'ResumedActivity' | tee shots/ac
 adb shell input keyevent KEYCODE_HOME
 
 echo "== other messages are ignored"
-adb emu sms send 03000000000 "Send me Rs 500"
-sleep 4
+text 03000000000 "Send me Rs 500"
 [ "$(waiting)" = 0 ]
 
 echo "== a bank message gets a notification"
-adb emu sms send 8810 "Dear Customer, your BAHL A/C **0000 has been credited with Rs.67.00 via Fund Transfer from AHMED EXAMPLE, BAHL on 25/12/2025 02:59:22."
-sleep 4
+text 8810 "Dear Customer, your BAHL A/C **0000 has been credited with Rs.67.00 via Fund Transfer from AHMED EXAMPLE, BAHL on 25/12/2025 02:59:22."
 [ "$(waiting)" != 0 ]
 adb shell cmd statusbar expand-notifications
 sleep 2
