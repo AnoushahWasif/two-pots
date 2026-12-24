@@ -8,6 +8,7 @@ const POLICY = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self'",
+  "font-src 'self'",
   "manifest-src 'self'",
   "worker-src 'self'",
   "connect-src 'self' https://script.google.com https://script.googleusercontent.com",

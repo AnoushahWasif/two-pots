@@ -1,6 +1,6 @@
 // Keeps a copy of the app's own files so it opens without a connection. It never touches
 // requests to Google, and money data isn't cached here (the app keeps that itself).
-const CACHE = 'two-pots-files';
+const CACHE = 'two-pots-files-2';
 
 // The first visit loads its files before this worker is in charge, so fetch them again here.
 async function saveApp() {
@@ -15,7 +15,10 @@ async function saveApp() {
 self.addEventListener('install', (event) => {
   event.waitUntil(saveApp().then(() => self.skipWaiting()));
 });
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (event) => {
+  const removeOld = caches.keys().then((names) => Promise.all(names.filter((name) => name !== CACHE).map((name) => caches.delete(name))));
+  event.waitUntil(removeOld.then(() => self.clients.claim()));
+});
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
@@ -34,7 +37,11 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  // Built files have a hash in their name, so a saved copy is never out of date.
+  // Built files have a hash in their name, so a saved copy is never out of date. Others can change.
+  if (!url.pathname.includes('/assets/')) {
+    event.respondWith(fetch(request).catch(async () => (await caches.match(request)) ?? Response.error()));
+    return;
+  }
   event.respondWith(
     caches.match(request).then(
       (saved) =>
