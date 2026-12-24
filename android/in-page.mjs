@@ -1,4 +1,6 @@
 // Runs one expression in the Two Pots page open in the emulator's Chrome. Fails unless it's true.
+import process from 'node:process';
+
 const tabs = await (await fetch('http://127.0.0.1:9222/json')).json();
 const pages = tabs.filter((tab) => tab.type === 'page' && tab.url.includes('/two-pots/'));
 console.log(pages.map((page) => page.url));
