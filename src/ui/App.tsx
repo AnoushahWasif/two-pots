@@ -25,7 +25,7 @@ import {
 import { parseAmount, rupees } from '../domain/money';
 import { EntryForm, type EntryDraft } from './EntryForm';
 import { EntryIcon, Icon, PotArt } from './art';
-import { MessageCard, PasteForm } from './Messages';
+import { copiedMessages, MessageCard, PasteForm } from './Messages';
 import { MoveForm } from './MoveForm';
 import { AmountField, Choice, Field, potOptions, Problem } from './parts';
 import { PlanForm, PlanRow } from './Plans';
@@ -190,12 +190,24 @@ export function App({ store, shared }: { store: Store; shared: string }) {
     if (!isPasted) changes.push({ op: 'status', table: 'messages', id: message.id, status: entry ? 'saved' : 'ignored' });
     if (changes.length > 0 && !commit(changes)) return;
     if (isPasted) setPasted(pasted.filter((other) => other !== message));
+    if (messages.length === 1) open({ name: 'home' });
+  }
+
+  function showMessages(found: Message[]) {
+    setPasted([...found, ...pasted]);
+    open({ name: 'messages' });
+  }
+
+  async function pasteMessages() {
+    const found = await copiedMessages();
+    if (found.length > 0) showMessages(found);
+    else open({ name: 'paste', text: '' });
   }
 
   function content(): ReactNode {
     switch (view.name) {
       case 'home':
-        return <Home ledger={data} messages={messages.length} open={open} openEntry={openEntry} />;
+        return <Home ledger={data} messages={messages.length} open={open} openEntry={openEntry} onPaste={() => void pasteMessages()} />;
       case 'history':
         return <History ledger={data} openEntry={openEntry} />;
       case 'summary':
@@ -219,7 +231,7 @@ export function App({ store, shared }: { store: Store; shared: string }) {
       case 'messages':
         return (
           <div className="stack">
-            <button type="button" onClick={() => open({ name: 'paste', text: '' })}>
+            <button type="button" onClick={() => void pasteMessages()}>
               Paste messages
             </button>
             {messages.length === 0 && <p className="empty">No messages waiting.</p>}
@@ -232,10 +244,7 @@ export function App({ store, shared }: { store: Store; shared: string }) {
         return (
           <PasteForm
             start={view.text}
-            onRead={(found) => {
-              setPasted([...found, ...pasted]);
-              open({ name: 'messages' });
-            }}
+            onRead={showMessages}
           />
         );
       case 'match':
@@ -353,7 +362,7 @@ function Rupees({ paisa }: { paisa: number }) {
   );
 }
 
-function Home({ ledger, messages, open, openEntry }: { ledger: Ledger; messages: number; open: (view: View) => void; openEntry: (entry: Entry) => void }) {
+function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; messages: number; open: (view: View) => void; openEntry: (entry: Entry) => void; onPaste: () => void }) {
   const { settings, entries } = ledger;
   const totals = balances(entries);
   const debt = owed(entries);
@@ -405,7 +414,7 @@ function Home({ ledger, messages, open, openEntry }: { ledger: Ledger; messages:
             <Icon name="move" />
             Move
           </button>
-          <button type="button" onClick={() => open({ name: 'paste', text: '' })}>
+          <button type="button" onClick={onPaste}>
             <Icon name="paste" />
             Paste message
           </button>

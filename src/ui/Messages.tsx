@@ -2,31 +2,38 @@ import { useState } from 'react';
 
 import { readMessage, readMessages } from '../domain/bankMessage';
 import { formatDate, localDate } from '../domain/dates';
-import { balances, findDuplicate, type Entry, type Ledger, type Message, type Pot } from '../domain/ledger';
+import { balances, findDuplicate, POTS, potName, type Entry, type Ledger, type Message, type Pot } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
+import { suggestEntries } from '../domain/suggest';
 import { confirmOverdraw } from './EntryForm';
-import { AmountField, amountText, Choice, DateField, Field, potOptions, Problem } from './parts';
+import { AmountField, amountText, Choice, DateField, Field, Problem } from './parts';
 
 type Direction = 'in' | 'out';
 
 export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Ledger; message: Message; onSave: (entry: Entry) => void; onIgnore: () => void }) {
+  const { settings, entries } = ledger;
   const today = localDate();
   const [read] = useState(() => readMessage(message.text, today));
   const [direction, setDirection] = useState<Direction | null>(read.direction);
   const [amount, setAmount] = useState(amountText(read.amount ?? 0));
-  const [pot, setPot] = useState<Pot | null>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(read.party);
   const received = localDate(new Date(message.receivedAt));
   const [date, setDate] = useState(read.date ?? (received <= today ? received : today));
+  // Opened by itself only when the message left something to check.
+  const [details, setDetails] = useState(!read.direction || !read.amount || read.otherAmounts || read.skip !== null);
   const [problem, setProblem] = useState('');
 
   const size = parseAmount(amount);
-  const duplicate = direction && size ? findDuplicate(ledger.entries, { kind: direction, amount: size, date }) : null;
+  const name = note.trim();
+  const duplicate = direction && size ? findDuplicate(entries, { kind: direction, amount: size, date }) : null;
+  const before = direction && name
+    ? suggestEntries(entries, direction, name, Infinity).filter((item) => item.note.toLowerCase() === name.toLowerCase())
+    : [];
+  const usual = before.length === 1 ? before[0]!.pot : null;
 
-  function save() {
+  function save(pot: Pot) {
     if (!size) return setProblem('Type the amount in rupees.');
     if (!direction) return setProblem('Choose whether money came in or went out.');
-    if (!pot) return setProblem('Choose a pot.');
     if (!date || date > today) return setProblem('Choose a date that is today or earlier.');
     const signed = direction === 'out' ? -size : size;
     const entry: Entry = {
@@ -36,8 +43,8 @@ export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Led
       mine: pot === 'mine' ? signed : 0,
       other: pot === 'other' ? signed : 0,
       date,
-      note: note.trim(),
-      category: '',
+      note: name,
+      category: before.find((item) => item.pot === pot)?.category || read.category,
       planId: null,
       loan: false,
       createdAt: Date.now(),
@@ -46,8 +53,17 @@ export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Led
   }
 
   return (
-    <article className="card stack">
-      <blockquote>{message.text}</blockquote>
+    <article className="card stack message">
+      {direction && size ? (
+        <div>
+          <p className="said">
+            {rupees(size)} {direction === 'in' ? 'came in' : 'went out'}
+          </p>
+          <p>{[name && `${direction === 'in' ? 'From' : 'For'} ${name}`, formatDate(date)].filter(Boolean).join(', ')}</p>
+        </div>
+      ) : (
+        <p className="said">Check this message</p>
+      )}
       {read.skip && <p className="notice">{read.skip}. Ignore it unless money really moved.</p>}
       {duplicate && (
         <p className="notice">
@@ -56,31 +72,52 @@ export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Led
         </p>
       )}
       {read.otherAmounts && <p className="notice">There is more than one amount in this message. Check this is the right one.</p>}
-      <Choice<Direction>
-        label="Money"
-        options={[
-          { value: 'out', label: 'Went out' },
-          { value: 'in', label: 'Came in' },
-        ]}
-        value={direction}
-        onChange={setDirection}
-      />
-      <AmountField label="Amount" value={amount} onChange={setAmount} />
-      <Choice<Pot> label="Which pot?" options={potOptions(ledger.settings)} value={pot} onChange={setPot} />
-      <Field label="What was it for?">{(id) => <input id={id} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
-      <DateField value={date} onChange={setDate} />
+      {details && (
+        <>
+          <blockquote>{message.text}</blockquote>
+          <Choice<Direction>
+            label="Money"
+            options={[
+              { value: 'out', label: 'Went out' },
+              { value: 'in', label: 'Came in' },
+            ]}
+            value={direction}
+            onChange={setDirection}
+          />
+          <AmountField label="Amount" value={amount} onChange={setAmount} />
+          <Field label={direction === 'in' ? 'Where is it from?' : 'What was it for?'}>
+            {(id) => <input id={id} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />}
+          </Field>
+          <DateField value={date} onChange={setDate} />
+        </>
+      )}
       <Problem>{problem}</Problem>
-      <div className="row">
-        <button type="button" onClick={onIgnore}>
-          Ignore
-        </button>
-        <button type="button" className="primary" onClick={save}>
-          Save
-        </button>
+      <div role="group" aria-label="Save to" className="stack">
+        <p>{direction === 'in' ? 'Whose money is it?' : 'Which pot paid?'} Tap to save.</p>
+        <div className="row">
+          {POTS.map((pot) => (
+            <button key={pot} type="button" className={`save ${pot}`} onClick={() => save(pot)}>
+              <span>
+                {potName(settings, pot)}
+                {usual === pot && <small>Same as last time</small>}
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
       {read.balance !== null && direction && size && (
-        <BalanceNote bank={read.balance} pots={balances(ledger.entries).total + (direction === 'out' ? -size : size)} />
+        <BalanceNote bank={read.balance} pots={balances(entries).total + (direction === 'out' ? -size : size)} />
       )}
+      <div className="line">
+        {!details && (
+          <button type="button" className="link" onClick={() => setDetails(true)}>
+            Change something
+          </button>
+        )}
+        <button type="button" className="link" onClick={onIgnore}>
+          Ignore
+        </button>
+      </div>
     </article>
   );
 }
@@ -95,13 +132,27 @@ function BalanceNote({ bank, pots }: { bank: number; pots: number }) {
   );
 }
 
+export function toMessages(text: string): Message[] {
+  return readMessages(text).map((message) => ({ id: crypto.randomUUID(), receivedAt: Date.now(), from: 'Pasted', status: 'new', text: message.text }));
+}
+
+/** Copied bank messages, or none if copying was refused or something else was copied. */
+export async function copiedMessages(): Promise<Message[]> {
+  try {
+    const text = await navigator.clipboard.readText();
+    return readMessages(text).some((message) => message.skip === null && message.amount !== null) ? toMessages(text) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function PasteForm({ start, onRead }: { start: string; onRead: (messages: Message[]) => void }) {
   const [text, setText] = useState(start);
   const [problem, setProblem] = useState('');
   function read() {
-    const found = readMessages(text);
+    const found = toMessages(text);
     if (found.length === 0) return setProblem('Paste a message first.');
-    onRead(found.map((message) => ({ id: crypto.randomUUID(), receivedAt: Date.now(), from: 'Pasted', status: 'new', text: message.text })));
+    onRead(found);
   }
   return (
     <div className="stack">

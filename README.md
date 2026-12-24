@@ -16,7 +16,7 @@ My bank account holds my money and money I look after for family, and the bank o
 - One-tap fill for things entered before
 - Borrowing between pots, tracked until it's paid back
 - Plans: set money aside and see what's still free to spend
-- Bank SMS captured by an automation app, shared or pasted; I choose the pot
+- Bank SMS pasted, shared or captured by an automation app: it reads who, how much and when, and I tap the pot
 - Match with bank: type the real balance and see what's missing
 - Works offline and sends changes later
 - Light and dark mode
@@ -60,13 +60,13 @@ test/         tests, with a fake sheet that runs the real script
 
 ## Results
 
-95 tests. They run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+104 tests. They run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 
 - For one person. Anyone with the app key can see and change everything.
 - It can't see the bank account. It knows what messages and I tell it.
-- The message reader was written without a real sample from my bank, so expect some fields to need filling in by hand.
+- The message reader has only been checked against one real message, for money coming in.
 - If the same entry is edited on two offline devices, the last one to sync wins.
 - Every sync sends the whole sheet back, which is fine for a few thousand rows.
 

@@ -125,6 +125,12 @@ blockquote { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--soft);
 .art .surface { fill: none; stroke: #fff; stroke-opacity: 0.6; stroke-width: 2.5; }
 .art .shine { fill: none; stroke: #fff; stroke-opacity: 0.55; stroke-width: 7; stroke-linecap: round; }
 .art .level { transition: transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.said { font: 500 1.7rem/1.2 var(--display); }
+button.save { min-height: 60px; border-color: transparent; border-radius: 30px; color: light-dark(#fff, #2a0f22); font-size: 1.05rem; }
+button.save.mine { background: var(--mine); }
+button.save.other { background: var(--other); }
+button.save small { display: block; font-size: 0.8rem; font-weight: 400; }
+.message .link { min-height: 44px; }
 .inbox { background: var(--notice); border-color: transparent; }
 .actions { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .actions button { grid-column: span 2; flex-direction: column; gap: 4px; padding: 10px 4px; border-radius: 18px; font-size: 0.88rem; line-height: 1.2; border-color: transparent; background: var(--surface); }
