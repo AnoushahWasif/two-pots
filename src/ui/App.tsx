@@ -24,6 +24,7 @@ import {
 } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
 import { EntryForm, type EntryDraft } from './EntryForm';
+import { EntryIcon, Icon, PotArt } from './art';
 import { MessageCard, PasteForm } from './Messages';
 import { MoveForm } from './MoveForm';
 import { AmountField, Choice, Field, potOptions, Problem } from './parts';
@@ -280,6 +281,7 @@ export function App({ store, shared }: { store: Store; shared: string }) {
         <nav aria-label="Main">
           {TABS.map((tab) => (
             <button key={tab.name} type="button" aria-current={view.name === tab.name ? 'page' : undefined} onClick={() => open({ name: tab.name })}>
+              <Icon name={tab.name} />
               {tab.label}
             </button>
           ))}
@@ -309,7 +311,7 @@ function Page({ title: heading, onBack, nav, children }: { title: string; onBack
       <header>
         {onBack && (
           <button type="button" className="back" onClick={onBack} aria-label="Back">
-            ←
+            <Icon name="back" />
           </button>
         )}
         <h1>{heading}</h1>
@@ -335,40 +337,77 @@ function SyncLine({ status, waiting, demo, onSync }: { status: SyncStatus; waiti
   );
 }
 
+/** Small "Rs" beside a large number. Read out as one amount. */
+function Rupees({ paisa }: { paisa: number }) {
+  const [sign, number] = rupees(paisa).split('Rs ');
+  return (
+    <>
+      {sign}
+      <small>Rs</small> {number}
+    </>
+  );
+}
+
 function Home({ ledger, messages, open, openEntry }: { ledger: Ledger; messages: number; open: (view: View) => void; openEntry: (entry: Entry) => void }) {
   const { settings, entries } = ledger;
   const totals = balances(entries);
   const debt = owed(entries);
   const positive = Math.max(0, totals.mine) + Math.max(0, totals.other);
-  const share = positive > 0 ? (Math.max(0, totals.mine) / positive) * 100 : 50;
   return (
     <div className="home">
-      <section aria-label="Pots" className="stack">
+      <section aria-label="Pots" className="hero">
         <div className="total">
           <span>In the bank</span>
-          <strong>{rupees(totals.total)}</strong>
-        </div>
-        <div className="split" aria-hidden="true">
-          <span className="mine" style={{ width: `${share}%` }} />
-          <span className="other" />
+          <strong>
+            <Rupees paisa={totals.total} />
+          </strong>
         </div>
         <div className="pots">
           {POTS.map((pot) => {
             const aside = setAside(pot, ledger);
             return (
               <div key={pot} className={`pot ${pot}`}>
-                <h2>{potName(settings, pot)}</h2>
-                <strong>{rupees(totals[pot])}</strong>
-                {aside > 0 && (
-                  <p>
-                    {rupees(totals[pot] - aside)} free
-                    <br />
-                    {rupees(aside)} set aside
-                  </p>
-                )}
+                <PotArt pot={pot} share={positive > 0 ? totals[pot] / positive : 0} />
+                <div>
+                  <h2>{potName(settings, pot)}</h2>
+                  <strong>
+                    <Rupees paisa={totals[pot]} />
+                  </strong>
+                  {aside > 0 && (
+                    <p>
+                      {rupees(totals[pot] - aside)} free
+                      <br />
+                      {rupees(aside)} set aside
+                    </p>
+                  )}
+                </div>
               </div>
             );
           })}
+        </div>
+      </section>
+      <section aria-label="Actions" className="stack">
+        <div className="actions">
+          <button type="button" className="primary" onClick={() => open({ name: 'entry', draft: { kind: 'out' } })}>
+            <Icon name="out" />
+            Money out
+          </button>
+          <button type="button" className="primary" onClick={() => open({ name: 'entry', draft: { kind: 'in' } })}>
+            <Icon name="in" />
+            Money in
+          </button>
+          <button type="button" onClick={() => open({ name: 'move', draft: {} })}>
+            <Icon name="move" />
+            Move
+          </button>
+          <button type="button" onClick={() => open({ name: 'paste', text: '' })}>
+            <Icon name="paste" />
+            Paste message
+          </button>
+          <button type="button" onClick={() => open({ name: 'match' })}>
+            <Icon name="match" />
+            Match with bank
+          </button>
         </div>
         {debt && (
           <div className="card line">
@@ -391,25 +430,8 @@ function Home({ ledger, messages, open, openEntry }: { ledger: Ledger; messages:
             {messages} bank {messages === 1 ? 'message needs' : 'messages need'} a pot
           </button>
         )}
-        <div className="actions">
-          <button type="button" className="primary" onClick={() => open({ name: 'entry', draft: { kind: 'out' } })}>
-            Money out
-          </button>
-          <button type="button" className="primary" onClick={() => open({ name: 'entry', draft: { kind: 'in' } })}>
-            Money in
-          </button>
-          <button type="button" onClick={() => open({ name: 'move', draft: {} })}>
-            Move
-          </button>
-          <button type="button" onClick={() => open({ name: 'paste', text: '' })}>
-            Paste message
-          </button>
-          <button type="button" onClick={() => open({ name: 'match' })}>
-            Match with bank
-          </button>
-        </div>
       </section>
-      <section>
+      <section className="recent">
         <h2>Recent</h2>
         <EntryList entries={newestFirst(entries).slice(0, 8)} settings={settings} openEntry={openEntry} />
       </section>
@@ -433,7 +455,8 @@ function EntryList({ entries, settings, openEntry }: { entries: Entry[]; setting
         return (
           <li key={entry.id}>
             <button type="button" onClick={() => openEntry(entry)}>
-              <span>
+              <EntryIcon entry={entry} />
+              <span className="what">
                 <strong>{entry.note || entry.category || KIND_LABEL[entry.kind]}</strong>
                 <span className="hint">{[formatDate(entry.date), where, entry.note && entry.category].filter(Boolean).join(' · ')}</span>
               </span>
