@@ -4,7 +4,10 @@ set -euo pipefail
 APP=io.github.anoushahwasif.twopots
 mkdir -p shots
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
-waiting() { adb shell dumpsys notification --noredact | grep -c "pkg=$APP" || true; }
+waiting() { adb shell cmd notification list | grep -c "$APP" || true; }
+# The same way the home screen opens it.
+open_app() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $APP/.MainActivity; }
+in_page() { adb forward tcp:9222 localabstract:chrome_devtools_remote > /dev/null; node android/in-page.mjs "$1"; }
 tap() {
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   local spot
@@ -26,7 +29,7 @@ adb emu sms send 8810 "your BAHL A/C **0000 has been credited with Rs.10.00"
 sleep 4
 [ "$(waiting)" = 0 ]
 
-adb shell am start -W -n $APP/.MainActivity
+open_app
 sleep 3
 shot 1-setup
 tap "Yes, read them"
@@ -51,16 +54,24 @@ adb shell cmd statusbar collapse
 
 echo "== opening the app hands it to the web page"
 adb logcat -c
-adb shell am start -W -n $APP/.MainActivity
+open_app
 sleep 8
 shot 4-handed-over
-adb shell dumpsys activity activities | grep -E 'ResumedActivity|dat=http' | tee -a shots/activity.txt
-adb shell uiautomator dump /sdcard/ui.xml
-adb shell cat /sdcard/ui.xml > shots/page.xml
-adb shell dumpsys activity activities | grep 'topResumedActivity' | grep -q com.android.chrome
-grep -q 'Two Pots' shots/page.xml
-echo "== the notification goes away once the message is handed over"
+adb shell dumpsys activity activities | grep -E 'ResumedActivity' | tee -a shots/activity.txt
+in_page "document.title === 'Two Pots'"
+in_page "(location.hash + Object.values(localStorage)).includes('67.00')"
 [ "$(waiting)" = 0 ]
+
+echo "== with nothing waiting, the page is still as it was left"
+in_page "window.leftOpen = true"
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+open_app
+sleep 5
+shot 5-back-again
+adb shell dumpsys activity activities | grep 'topResumedActivity' | grep com.android.chrome
+in_page "window.leftOpen === true"
+
 adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime" | tee shots/crashes.txt || true
 [ ! -s shots/crashes.txt ]
 echo "all checks passed"
