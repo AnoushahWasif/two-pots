@@ -213,7 +213,8 @@ function fromCell(field, cell) {
   if (cell instanceof Date) {
     return Utilities.formatDate(cell, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
   }
-  return String(cell);
+  // Undoes toCell in case the sheet kept the apostrophe, or every write would add one more.
+  return String(cell).replace(/^'(?=[=+\-@'])/, '');
 }
 
 function toCell(field, value) {

@@ -42,7 +42,8 @@ describe('sheet script', () => {
     expect(sheet.sync([first]).data.entries[0].mine).toBe(-200);
   });
 
-  it('keeps formula-like text as text, even after later writes', () => {
+  it.each([false, true])('keeps formula-like text as text, even after later writes (apostrophe kept: %s)', (keeps) => {
+    sheet.tab('Entries').keepsApostrophe = keeps;
     const row = makeEntry({ mine: -100, note: '=IMPORTXML("http://x")' });
     sheet.sync([{ id: 'b1', changes: [put(row)] }]);
     const after = sheet.sync([{ id: 'b2', changes: [put(makeEntry({ mine: -1 }))] }]);

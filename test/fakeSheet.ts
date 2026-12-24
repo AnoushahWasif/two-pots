@@ -6,6 +6,8 @@ type Cell = string | number | boolean | Date;
 
 /** Enough of Google Sheets to run sheet/Code.gs for real, including turning "=..." text into a formula. */
 class FakeTab {
+  /** Whether a leading apostrophe stays in the cell's value. Both are handled, since it depends on Google. */
+  keepsApostrophe = false;
   rows: Cell[][] = [];
   maxRows = 5;
   getLastRow = () => this.rows.findLastIndex((row) => row.some((cell) => cell !== '')) + 1;
@@ -23,7 +25,7 @@ class FakeTab {
         each((r, c) => {
           const value = values[r]![c]!;
           const row = (this.rows[top - 1 + r] ??= []);
-          row[left - 1 + c] = typeof value !== 'string' ? value : value.startsWith("'") ? value.slice(1) : value.startsWith('=') ? '#FORMULA' : value;
+          row[left - 1 + c] = typeof value !== 'string' ? value : value.startsWith("'") ? (this.keepsApostrophe ? value : value.slice(1)) : value.startsWith('=') ? '#FORMULA' : value;
         });
         return range;
       },
