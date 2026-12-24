@@ -2,10 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readBackup, writeBackup } from '../src/domain/backup';
 import { readMessage, readMessages } from '../src/domain/bankMessage';
-import { localDate, realDate, validDate } from '../src/domain/dates';
+import { addMonths, formatMonth, localDate, realDate, validDate } from '../src/domain/dates';
 import { balances, DEFAULT_SETTINGS, EntrySchema, filterEntries, findDuplicate, overdrawnBy, owed, planSpent, setAside, type Plan } from '../src/domain/ledger';
 import { parseAmount, rupees } from '../src/domain/money';
 import { suggestEntries } from '../src/domain/suggest';
+import { monthText, potMonth } from '../src/domain/summary';
 import { makeEntry, opening } from './make';
 
 afterEach(() => vi.useRealTimers());
@@ -123,6 +124,41 @@ describe('suggestions', () => {
     const entries = [makeEntry({ kind: 'in', mine: 5, note: 'Pay' }), makeEntry({ kind: 'in', mine: 5, other: 5, note: 'Split' }), makeEntry({ mine: -5 })];
     expect(suggestEntries(entries, 'out', '')).toEqual([]);
     expect(suggestEntries(entries, 'in', '').map((item) => item.note)).toEqual(['Pay']);
+  });
+});
+
+describe('monthly summary', () => {
+  const entries = [
+    makeEntry({ kind: 'opening', mine: 10000, other: 50000, date: '2026-11-10' }),
+    makeEntry({ other: -5000, category: 'Food', date: '2026-11-30' }),
+    makeEntry({ kind: 'in', mine: 2000, other: 3000, date: '2026-12-01' }),
+    makeEntry({ other: -1000, category: 'Food', date: '2026-12-02' }),
+    makeEntry({ other: -4000, category: 'Functions', date: '2026-12-31' }),
+    makeEntry({ other: -500, date: '2026-12-03' }),
+    makeEntry({ kind: 'move', mine: 700, other: -700, date: '2026-12-04' }),
+    makeEntry({ other: -9999, date: '2027-01-01' }),
+  ];
+  it('explains how the pot got from start to end', () => {
+    expect(potMonth(entries, 'other', '2026-12')).toEqual({
+      start: 45000, opening: 0, in: 3000, out: 5500, moved: -700, end: 41800,
+      categories: [{ name: 'Functions', amount: 4000 }, { name: 'Food', amount: 1000 }, { name: 'No category', amount: 500 }],
+    });
+  });
+  it('starts each month where the last one ended, and agrees with the balance', () => {
+    for (const pot of ['mine', 'other'] as const) {
+      expect(potMonth(entries, pot, '2026-12').start).toBe(potMonth(entries, pot, '2026-11').end);
+      expect(potMonth(entries, pot, '2027-01').end).toBe(balances(entries)[pot]);
+    }
+  });
+  it('shares one pot without the other one\'s amounts', () => {
+    expect(monthText('Mine', '2026-12', potMonth(entries, 'mine', '2026-12'))).toBe(
+      'Mine, December 2026\nStart of month: Rs 100\nCame in: Rs 20\nSpent: Rs 0\nMoved from the other pot: Rs 7\nLeft: Rs 127',
+    );
+  });
+  it('steps across years', () => {
+    expect(addMonths('2026-12', 1)).toBe('2027-01');
+    expect(addMonths('2027-01', -1)).toBe('2026-12');
+    expect(formatMonth('2027-01')).toBe('January 2027');
   });
 });
 

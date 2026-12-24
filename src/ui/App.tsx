@@ -30,9 +30,10 @@ import { MoveForm } from './MoveForm';
 import { AmountField, Choice, Field, potOptions, Problem } from './parts';
 import { PlanForm, PlanRow } from './Plans';
 import { ConnectForm, SettingsView } from './Settings';
+import { Summary } from './Summary';
 
 type View =
-  | { name: 'home' | 'history' | 'plans' | 'settings' | 'messages' | 'match' }
+  | { name: 'home' | 'history' | 'summary' | 'plans' | 'settings' | 'messages' | 'match' }
   | { name: 'paste'; text: string }
   | { name: 'entry'; draft: EntryDraft }
   | { name: 'move'; draft: Partial<Entry> }
@@ -41,6 +42,7 @@ type View =
 const TABS = [
   { name: 'home', label: 'Home' },
   { name: 'history', label: 'History' },
+  { name: 'summary', label: 'Summary' },
   { name: 'plans', label: 'Plans' },
   { name: 'settings', label: 'Settings' },
 ] as const;
@@ -48,6 +50,7 @@ const TABS = [
 const TITLES: Record<View['name'], string> = {
   home: 'Two Pots',
   history: 'History',
+  summary: 'Summary',
   plans: 'Plans',
   settings: 'Settings',
   messages: 'Bank messages',
@@ -195,6 +198,8 @@ export function App({ store, shared }: { store: Store; shared: string }) {
         return <Home ledger={data} messages={messages.length} open={open} openEntry={openEntry} />;
       case 'history':
         return <History ledger={data} openEntry={openEntry} />;
+      case 'summary':
+        return <Summary ledger={data} />;
       case 'plans':
         return (
           <div className="stack">

@@ -39,6 +39,7 @@ export function PotArt({ pot, share }: { pot: Pot; share: number }) {
 const ICONS = {
   home: 'M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',
   history: 'M12 7v5l3 2M4.5 9A8 8 0 1 1 4 12M4 5v4h4',
+  summary: 'M6 20v-6M12 20V5M18 20v-9',
   plans: 'M6 21V4M6 5h11l-2.5 4L17 13H6',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   out: 'M7 17 17 7M9 7h8v8',

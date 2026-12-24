@@ -155,6 +155,21 @@ describe('app', () => {
     expect(screen.getByText(/Rs 600 free/)).toBeInTheDocument();
   });
 
+  it('shows a month for each pot and copies one of them', async () => {
+    seed(opening(100000, 200000), makeEntry({ other: -7500, category: 'Functions', date: localDate() }));
+    start();
+    await user.click(within(screen.getByRole('navigation')).getByText('Summary'));
+    const amma = within(screen.getByRole('region', { name: "Amma's" }));
+    expect(amma.getByText('Functions')).toBeInTheDocument();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    await user.click(amma.getByRole('button', { name: /Share/ }));
+    expect(await amma.findByText(/Copied/)).toBeInTheDocument();
+    const text = await navigator.clipboard.readText();
+    expect(text).toContain('- Functions: Rs 75');
+    expect(text).not.toContain('Rs 1,000');
+    expect(button('Later month')).toBeDisabled();
+  });
+
   it('asks before using a connect link', async () => {
     const { pathname } = window.location;
     window.history.replaceState(null, '', `${pathname}#connect=${encodeURIComponent('https://script.google.com/macros/s/other/exec')}&key=${'b'.repeat(64)}`);
