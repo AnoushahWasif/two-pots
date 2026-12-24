@@ -17,6 +17,7 @@ My bank account holds my money and money I look after for family, and the bank o
 - Bank SMS captured by an automation app, shared or pasted; I choose the pot
 - Match with bank: type the real balance and see what's missing
 - Works offline and sends changes later
+- Light and dark mode
 - Backup to a file, or download the sheet as Excel
 
 ## Stack
