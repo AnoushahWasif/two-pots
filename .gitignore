@@ -8,3 +8,10 @@ coverage/
 .env
 .env.*
 !.env.example
+
+# Android build output and signing keys
+android/.gradle/
+android/**/build/
+android/local.properties
+*.p12
+*.jks

@@ -16,7 +16,7 @@ My bank account holds my money and money I look after for family, and the bank o
 - One-tap fill for things entered before
 - Borrowing between pots, tracked until it's paid back
 - Plans: set money aside and see what's still free to spend
-- Bank SMS pasted, shared or captured by an automation app: it reads who, how much and when, and I tap the pot
+- An Android app that notices the bank's SMS. It reads who, how much and when, and I tap the pot. Pasting works too
 - Match with bank: type the real balance and see what's missing
 - Works offline and sends changes later
 - Light and dark mode
@@ -24,14 +24,14 @@ My bank account holds my money and money I look after for family, and the bank o
 
 ## Stack
 
-React 19, TypeScript, Vite, zod. Google Apps Script and Sheets. GitHub Pages. Vitest.
+React 19, TypeScript, Vite, zod. Java for the Android shell. Google Apps Script and Sheets. GitHub Pages. Vitest.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-    SMS[Bank SMS] --> MacroDroid --> Script[Apps Script]
-    App[Web app: phone and laptop] <--> Script <--> Sheet[(Google Sheet)]
+    SMS[Bank SMS] --> Android[Android app] --> App[Web app: phones and laptop]
+    App <--> Script[Apps Script] <--> Sheet[(Google Sheet)]
 ```
 
 [Architecture and threat model](docs/ARCHITECTURE.md)
@@ -55,16 +55,17 @@ src/domain/   money rules and message reading
 src/data/     sync, offline queue, demo data
 src/ui/       screens
 sheet/        the Google Sheet script
+android/      the Android app
 test/         tests, with a fake sheet that runs the real script
 ```
 
 ## Results
 
-104 tests. They run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+110 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 
-- For one person. Anyone with the app key can see and change everything.
+- Every connected device can see and change everything. There are no separate users.
 - It can't see the bank account. It knows what messages and I tell it.
 - The message reader has only been checked against one real message, for money coming in.
 - If the same entry is edited on two offline devices, the last one to sync wins.
