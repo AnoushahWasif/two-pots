@@ -14,20 +14,14 @@ android {
         versionName = '1.1'
     }
 
-    buildFeatures {
-        buildConfig = true
-    }
-
     // Same id and key, so either one installs over the other and keeps its place on the phone.
     flavorDimensions = ['messages']
     productFlavors {
         plain {
             dimension = 'messages'
-            buildConfigField 'boolean', 'READS_SMS', 'false'
         }
         sms {
             dimension = 'messages'
-            buildConfigField 'boolean', 'READS_SMS', 'true'
         }
     }
 
