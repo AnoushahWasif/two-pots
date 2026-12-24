@@ -1,0 +1,72 @@
+# Two Pots
+
+[![CI](https://github.com/AnoushahWasif/two-pots/actions/workflows/ci.yml/badge.svg)](https://github.com/AnoushahWasif/two-pots/actions/workflows/ci.yml)
+
+My bank account holds my money and money I look after for family, and the bank only shows one number. This app splits that number into two pots and keeps track of where each one goes. It runs on my phone and laptop with the same data, stored in a Google Sheet I own.
+
+**[Try the demo](https://anoushahwasif.github.io/two-pots/?demo)** (made-up numbers, nothing is saved)
+
+![Home screen with two pots, money owed between them and recent entries](docs/home-laptop.png)
+
+## Features
+
+- Two pots that always add up to the bank balance
+- Money in (to one pot or split), money out, and moves between pots
+- Borrowing between pots, tracked until it's paid back
+- Plans: set money aside and see what's still free to spend
+- Bank SMS captured by an automation app, shared or pasted; I choose the pot
+- Match with bank: type the real balance and see what's missing
+- Works offline and sends changes later
+- Backup to a file, or download the sheet as Excel
+
+## Stack
+
+React 19, TypeScript, Vite, zod. Google Apps Script and Sheets. GitHub Pages. Vitest.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    SMS[Bank SMS] --> MacroDroid --> Script[Apps Script]
+    App[Web app: phone and laptop] <--> Script <--> Sheet[(Google Sheet)]
+```
+
+[Architecture and threat model](docs/ARCHITECTURE.md)
+
+## Quick start
+
+To use it, follow [docs/SETUP.md](docs/SETUP.md). To work on it (Node 22.12+):
+
+```sh
+npm install
+npm run dev      # open /two-pots/?demo
+npm test
+npm run lint
+npm run build
+```
+
+## Structure
+
+```
+src/domain/   money rules and message reading
+src/data/     sync, offline queue, demo data
+src/ui/       screens
+sheet/        the Google Sheet script
+test/         tests, with a fake sheet that runs the real script
+```
+
+## Results
+
+84 tests. They run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+
+## Limitations
+
+- For one person. Anyone with the app key can see and change everything.
+- It can't see the bank account. It knows what messages and I tell it.
+- The message reader was written without a real sample from my bank, so expect some fields to need filling in by hand.
+- If the same entry is edited on two offline devices, the last one to sync wins.
+- Every sync sends the whole sheet back, which is fine for a few thousand rows.
+
+## License
+
+MIT
