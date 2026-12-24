@@ -147,6 +147,21 @@ blockquote { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--soft);
 .bar span { display: block; height: 100%; border-radius: 5px; background: var(--mine); }
 .bar.other span { background: var(--other); }
 
+.summary, .both { display: grid; gap: 18px; }
+.months { display: flex; align-items: center; justify-content: space-between; }
+.months h2 { margin: 0; }
+.months button { width: 48px; padding: 0; }
+.months .next .icon { rotate: 180deg; }
+.month h3 { margin: 0; font: 600 1.35rem/1.2 var(--display); }
+.month.mine h3 { color: var(--mine); }
+.month.other h3 { color: var(--other); }
+.month dl { margin: 0; }
+.month dl div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.month dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.month dl div:last-child { border: 0; font-weight: 700; }
+.month ul { display: grid; gap: 14px; list-style: none; }
+.month li { display: grid; gap: 6px; }
+
 nav { position: fixed; inset: auto 0 0; z-index: 1; display: flex; background: var(--ground); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
 nav button { flex: 1; flex-direction: column; gap: 3px; min-height: 64px; padding: 0 4px; border: 0; border-radius: 0; background: none; color: var(--soft); font-size: 0.82rem; }
 nav [aria-current] { color: var(--ink); }
@@ -163,6 +178,7 @@ nav [aria-current] .icon { stroke-width: 2.6; }
   .hero { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: center; padding-bottom: 44px; }
   .pots { margin: 0; }
   .art { width: min(100%, 190px); }
+  .both { grid-template-columns: 1fr 1fr; align-items: start; }
   .quick { flex-wrap: wrap; margin: 0; padding: 0; }
   main > form, main > .stack { max-width: 580px; width: 100%; }
 }
