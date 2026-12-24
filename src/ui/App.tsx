@@ -71,7 +71,8 @@ function useView(start: View): [View, (view: View) => void, () => void] {
   const [view, setView] = useState(start);
   useEffect(() => {
     window.history.replaceState(start, '', window.location.pathname + window.location.search);
-    const onPop = (event: PopStateEvent) => setView((event.state as View | null) ?? { name: 'home' });
+    // A # changed by the Android app also fires popstate, with no view in it. Stay where we are.
+    const onPop = (event: PopStateEvent) => window.location.hash || setView((event.state as View | null) ?? { name: 'home' });
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the first view matters
