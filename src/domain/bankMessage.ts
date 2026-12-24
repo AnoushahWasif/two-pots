@@ -7,6 +7,9 @@ export type BankMessage = {
   amount: number | null;
   date: string | null;
   balance: number | null;
+  /** Who sent the money, or who was paid. */
+  party: string;
+  category: string;
   /** Set when this doesn't look like money that moved. */
   skip: string | null;
   /** More than one amount that isn't the balance, such as a fee. */
@@ -19,6 +22,28 @@ const IN = /\b(credited|credit(?!\s*card)|received|deposited)\b/i;
 const FAILED = /\b(declined|unsuccessful|failed|insufficient|could not be processed)\b/i;
 const CODE = /\b(OTP|one[- ]time|verification code)\b/i;
 const MOVED = /\b(debited|credited|withdrawn|received|deposited)\b/i;
+
+const CASH = /\b(ATM|cash withdrawal)\b/i;
+// Follows "from", "to" or "at" but is the owner's own account, a time or a number.
+const NOT_A_NAME = /^(your|my|the|a\/c|ac|acc|account|card|\W|\d)/i;
+
+/** The name after "from" for money in, or after "to" or "at" for money out. */
+function findParty(text: string, direction: 'in' | 'out' | null): string {
+  if (!direction) return '';
+  const words = direction === 'in' ? 'from' : 'to|at';
+  const pattern = new RegExp(`\\b(?:${words})\\s+(?=(.+?)(?:,|;|\\.(?:\\s|$)|\\s+(?:on|via|at|from|dated|using|through)\\s|$))`, 'gi');
+  for (const match of text.replace(/\s+/g, ' ').matchAll(pattern)) {
+    const name = match[1]!.trim();
+    if (!NOT_A_NAME.test(name) && name.length <= 60) return tidyName(name);
+  }
+  return '';
+}
+
+/** Banks write names in capitals. Short ones without vowels, like KFC, are left alone. */
+function tidyName(name: string): string {
+  if (name !== name.toUpperCase()) return name;
+  return name.replace(/[A-Z]+/g, (word) => (/[AEIOUY]/.test(word) ? word[0] + word.slice(1).toLowerCase() : word));
+}
 
 function findDate(text: string, today: string): string | null {
   const patterns: [RegExp, (m: RegExpExecArray) => [number, number | null, number]][] = [
@@ -56,9 +81,13 @@ export function readMessage(text: string, today = localDate()): BankMessage {
   else if (CODE.test(text) && !MOVED.test(text)) skip = 'Looks like a security code, not a payment';
   else if (amounts.length === 0 && !out && !into) skip = 'No payment found in this text';
 
+  const direction = out === into ? null : out ? 'out' : 'in';
+  const cash = direction === 'out' && CASH.test(text);
   return {
     text,
-    direction: out === into ? null : out ? 'out' : 'in',
+    direction,
+    party: cash ? 'Cash withdrawal' : findParty(text, direction),
+    category: cash ? 'Cash' : '',
     amount: amounts[0] ?? null,
     date: findDate(text, today),
     balance,
