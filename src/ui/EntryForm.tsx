@@ -1,0 +1,123 @@
+import { useState, type FormEvent } from 'react';
+
+import { localDate, validDate } from '../domain/dates';
+import { CATEGORIES, EntrySchema, overdrawnBy, potName, type Entry, type Ledger, type Pot } from '../domain/ledger';
+import { parseAmount, rupees } from '../domain/money';
+import { AmountField, amountText, Choice, DateField, Field, potOptions, Problem } from './parts';
+
+type Where = Pot | 'both';
+
+/** Asks before a pot goes below zero. The bank allowed the payment, so it can still be recorded. */
+export function confirmOverdraw(ledger: Ledger, next: Entry[]): boolean {
+  const pots = overdrawnBy(ledger.entries, next);
+  if (pots.length === 0) return true;
+  const lines = pots.map(({ pot, balance }) => `${potName(ledger.settings, pot)} would be at ${rupees(balance)}.`);
+  return window.confirm(`${lines.join('\n')}\n\nSave anyway? You can move money between the pots afterwards.`);
+}
+
+export type EntryDraft = Partial<Entry> & { kind: 'in' | 'out' | 'opening' };
+
+export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger; draft: EntryDraft; onSave: (entry: Entry) => void; onDelete?: () => void }) {
+  const { settings, plans } = ledger;
+  const { kind } = draft;
+  const startMine = Math.abs(draft.mine ?? 0);
+  const startOther = Math.abs(draft.other ?? 0);
+  const [amount, setAmount] = useState(amountText(startMine + startOther));
+  const [where, setWhere] = useState<Where | null>(startMine && startOther ? 'both' : startMine ? 'mine' : startOther ? 'other' : null);
+  const [otherPart, setOtherPart] = useState(startMine && startOther ? amountText(startOther) : '');
+  const [date, setDate] = useState(draft.date ?? localDate());
+  const [note, setNote] = useState(draft.note ?? '');
+  const [category, setCategory] = useState(draft.category ?? '');
+  const [planId, setPlanId] = useState(draft.planId ?? '');
+  const [problem, setProblem] = useState('');
+
+  const usablePlans = plans.filter((plan) => plan.pot === where && (!plan.done || plan.id === draft.planId));
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const total = parseAmount(amount);
+    if (!total && kind !== 'opening') return setProblem('Type an amount above 0, like 2,500.');
+    if (total === null) return setProblem('Type the amount as a number, like 2,500.');
+    if (!where) return setProblem('Choose a pot.');
+    if (!validDate(date) || date > localDate()) return setProblem('Choose a date that is today or earlier.');
+    const other = where === 'both' ? parseAmount(otherPart) : where === 'other' ? total : 0;
+    if (other === null || other > total) {
+      return setProblem(`${settings.otherName} part should be between 0 and the full amount.`);
+    }
+    const sign = kind === 'out' ? -1 : 1;
+    const entry = EntrySchema.parse({
+      id: draft.id ?? crypto.randomUUID(),
+      createdAt: draft.createdAt ?? Date.now(),
+      kind,
+      // `|| 0` turns -0 into 0
+      mine: sign * (total - other) || 0,
+      other: sign * other || 0,
+      date,
+      note: note.trim(),
+      category,
+      planId: kind === 'out' && usablePlans.some((plan) => plan.id === planId) ? planId : null,
+      loan: false,
+    });
+    if (confirmOverdraw(ledger, [entry])) onSave(entry);
+  }
+
+  const full = parseAmount(amount) ?? 0;
+  const rest = full - (parseAmount(otherPart) ?? 0);
+
+  return (
+    <form onSubmit={submit} className="stack">
+      <AmountField label="Amount" value={amount} onChange={setAmount} />
+      <Choice<Where>
+        label={kind === 'out' ? 'Which pot paid?' : 'Which pot is it for?'}
+        options={kind === 'out' ? potOptions(settings) : [...potOptions(settings), { value: 'both', label: 'Split it' }]}
+        value={where}
+        onChange={setWhere}
+      />
+      {where === 'both' && (
+        <AmountField
+          label={`${settings.otherName} part`}
+          value={otherPart}
+          onChange={setOtherPart}
+          hint={rest >= 0 ? `${settings.mineName} gets ${rupees(rest)}` : undefined}
+        />
+      )}
+      <Field label={kind === 'out' ? 'What was it for?' : 'Where is it from?'}>
+        {(id) => <input id={id} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />}
+      </Field>
+      {kind === 'out' && (
+        <Field label="Category">
+          {(id) => (
+            <select id={id} value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">None</option>
+              {[...new Set([...CATEGORIES, category].filter(Boolean))].map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      {kind === 'out' && usablePlans.length > 0 && (
+        <Field label="Part of a plan?">
+          {(id) => (
+            <select id={id} value={planId} onChange={(e) => setPlanId(e.target.value)}>
+              <option value="">No</option>
+              {usablePlans.map((plan) => (
+                <option key={plan.id} value={plan.id}>
+                  {plan.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      <DateField value={date} onChange={setDate} />
+      <Problem>{problem}</Problem>
+      <button className="primary">Save</button>
+      {onDelete && (
+        <button type="button" className="danger" onClick={onDelete}>
+          Delete
+        </button>
+      )}
+    </form>
+  );
+}

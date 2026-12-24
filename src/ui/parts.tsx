@@ -1,0 +1,67 @@
+import { useId, type ReactNode } from 'react';
+
+import { localDate } from '../domain/dates';
+import { POTS, potName, type Pot, type Settings } from '../domain/ledger';
+import { plainAmount } from '../domain/money';
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {children(id)}
+      {hint && <p className="hint">{hint}</p>}
+    </div>
+  );
+}
+
+export function AmountField({ label, value, onChange, hint }: { label: string; value: string; onChange: (value: string) => void; hint?: string }) {
+  return (
+    <Field label={label} hint={hint}>
+      {(id) => (
+        <div className="amount">
+          <span aria-hidden="true">Rs</span>
+          <input id={id} inputMode="decimal" autoComplete="off" placeholder="0" value={value} onChange={(e) => onChange(e.target.value)} />
+        </div>
+      )}
+    </Field>
+  );
+}
+
+export function DateField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field label="Date">
+      {(id) => <input id={id} type="date" max={localDate()} value={value} onChange={(e) => onChange(e.target.value)} />}
+    </Field>
+  );
+}
+
+export function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T | null; onChange: (value: T) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="choice">
+      <legend>{label}</legend>
+      <div>
+        {options.map((option) => (
+          <label key={option.value} data-value={option.value}>
+            <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+export const potOptions = (settings: Settings) => POTS.map((pot: Pot) => ({ value: pot, label: potName(settings, pot) }));
+
+/** Text for an amount input. Empty for 0, so typing doesn't start after a zero. */
+export const amountText = (paisa: number) => (paisa === 0 ? '' : plainAmount(paisa));
+
+export function Problem({ children }: { children: ReactNode }) {
+  return children ? (
+    <p className="problem" role="alert">
+      {children}
+    </p>
+  ) : null;
+}

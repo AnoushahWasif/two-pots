@@ -1,0 +1,57 @@
+import { localDate } from '../domain/dates';
+import type { Entry } from '../domain/ledger';
+import { settingRows } from './changes';
+
+/** Made-up numbers for ?demo. Kept in memory, so it can't touch real data and a reload resets it. */
+export function demoStorage(): Storage {
+  const now = Date.now();
+  const day = (ago: number) => localDate(new Date(now - ago * 86_400_000));
+  const entry = (id: number, ago: number, values: Partial<Entry>): Entry => ({
+    id: `demo-${id}`,
+    kind: 'out',
+    mine: 0,
+    other: 0,
+    date: day(ago),
+    note: '',
+    category: '',
+    planId: null,
+    loan: false,
+    createdAt: id,
+    ...values,
+  });
+  const saved = {
+    settings: settingRows({ mineName: 'Mine', otherName: "Amma's" }),
+    plans: [
+      { id: 'plan-fee', pot: 'mine', name: 'Application fee', budget: 25_000_00, done: false, createdAt: 1 },
+      { id: 'plan-mehndi', pot: 'other', name: 'Mehndi function', budget: 120_000_00, done: false, createdAt: 2 },
+    ],
+    entries: [
+      entry(1, 20, { kind: 'opening', mine: 60_000_00, other: 240_000_00, note: 'Opening balance' }),
+      entry(2, 12, { other: -45_000_00, note: 'Decor advance', category: 'Functions', planId: 'plan-mehndi' }),
+      entry(3, 9, { mine: -14_200_00, note: 'University application', category: 'Applications', planId: 'plan-fee' }),
+      entry(4, 5, { kind: 'move', mine: 5_000_00, other: -5_000_00, note: 'Until payday', loan: true }),
+      entry(5, 2, { other: -18_750_00, note: 'Fabric and lace', category: 'Shopping' }),
+      entry(6, 1, { kind: 'in', mine: 35_000_00, note: 'Freelance payment', category: 'Other' }),
+    ],
+    messages: [
+      {
+        id: 'demo-message',
+        receivedAt: now,
+        from: 'Bank',
+        status: 'new',
+        text: `Your debit card was used for PKR 2,450.00 at Bakery on ${day(0)}. Available balance PKR 254,600.00`,
+      },
+    ],
+  };
+  const values = new Map([['two-pots.saved', JSON.stringify(saved)]]);
+  return {
+    get length() {
+      return values.size;
+    },
+    key: (index) => [...values.keys()][index] ?? null,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+    removeItem: (key) => void values.delete(key),
+    clear: () => values.clear(),
+  };
+}
