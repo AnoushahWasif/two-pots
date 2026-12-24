@@ -16,31 +16,34 @@ About 15 minutes. Use your **personal** Google account for all of it.
 
 Open <https://anoushahwasif.github.io/two-pots/> in Chrome, paste the address and the **app key**, and connect. Then type the balance from your bank statement and split it.
 
-## 3. The phone
+## 3. The phones
+
+Do this on each phone. All of them show the same data, and anyone connected can see and change **both** pots.
 
 1. On the laptop: **Settings → Connect another device**.
-2. Scan the code with the phone's camera, open it in **Chrome** and press **Connect**.
-3. Chrome menu **⋮ → Add to Home screen → Install**.
+2. Scan the code with the phone's camera, open it in **Chrome** and press **Connect**. The Android app uses this same connection, so Chrome has to stay installed.
+3. On the phone, open the [latest release](https://github.com/AnoushahWasif/two-pots/releases/latest), download `two-pots.apk` and open it. Android asks to allow installs from Chrome: allow it for this one install.
+4. Open **Two Pots**. It asks whether to read BAHL messages on this phone. Say **yes only on the phone that gets the shared account's messages**. Say no on every other phone, or someone's own bank messages end up in these pots.
 
-## 4. Bank messages, captured automatically (optional)
+On Samsung, **Settings → Security and privacy → Auto Blocker** may have to be off while installing. Turn it back on afterwards.
 
-A web page can't read SMS, so [MacroDroid](https://www.macrodroid.com/) forwards them. One macro is enough.
+If Android refuses the SMS permission, open the phone's settings for Two Pots, tap **⋮ → Allow restricted settings**, and try again. Android does this for apps from outside the Play Store that ask for SMS.
 
-1. Install MacroDroid from the Play Store and add a macro.
-2. **Trigger:** SMS Received. Add every number or name your bank's messages come from: money in and out, app transfers, and card payments.
-3. **Action:** HTTP Request.
-   - Method: `POST`
-   - URL: `YOUR_EXEC_ADDRESS?key=YOUR_SMS_KEY&from=bank`
-   - Content type: `text/plain`
-   - Body: the **SMS message** magic text, picked from the `...` menu
-   - Turn on following redirects if there's a setting for it.
-4. Save it, and turn off battery optimisation for MacroDroid so Android doesn't stop it.
+To change the choice later, long-press the app's icon and tap **Bank messages**.
 
-Use the **SMS key** here, not the app key. It can only add messages.
+An iPhone, or a phone without the APK, can use the web page: Chrome menu **⋮ → Add to Home screen → Install**.
 
-To check it, put some plain text in the body, run MacroDroid's **Test actions**, and press **Sync now** in the app. Then put the SMS message text back. With the real setting a test run has no message to send. "1 bank message needs a pot" should appear.
+## 4. Bank messages
 
-It only works for ordinary SMS, not RCS chat messages. Without MacroDroid you can still share a message to Two Pots from the Messages app, or paste it.
+With the Android app, a BAHL payment message brings up a notification. Tap it, then tap the pot.
+
+Without it, copy the message and press **Paste message**.
+
+The app takes a message when it has an amount and mentions BAHL or AL Habib. If card payments come from a number whose messages don't say that, add the number under **Bank messages** (long-press the icon).
+
+### Other ways in
+
+Automation apps such as [MacroDroid](https://www.macrodroid.com/) can send messages straight to the sheet: `POST` the plain text to `YOUR_EXEC_ADDRESS?key=YOUR_SMS_KEY&from=bank`. Use the **SMS key**, which can only add messages.
 
 ## If something goes wrong
 
@@ -50,6 +53,6 @@ It only works for ordinary SMS, not RCS chat messages. Without MacroDroid you ca
 | Can't reach your sheet, or it didn't answer properly | Redo the deployment with **Who has access: Anyone**. |
 | These rows can't be read | Fix those rows in the sheet, for example a word in an amount column. |
 
-**Lost phone:** run `changeKeys` in Apps Script, then connect your devices and MacroDroid again.
+**Lost phone:** run `changeKeys` in Apps Script, then connect your devices again.
 
 **After changing Code.gs:** Deploy → **Manage deployments** → edit → **New version**. A new deployment would give a new address.
