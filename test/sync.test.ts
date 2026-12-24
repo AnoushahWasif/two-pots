@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoStorage } from '../src/data/demo';
 import { putSettings, readServerData, settingRows } from '../src/data/changes';
 import { checkConnection, connectLink, readConnectLink } from '../src/data/connection';
+import { readPhoneMessages } from '../src/data/phoneMessages';
 import { Store } from '../src/data/store';
 import { fakeSheet } from './fakeSheet';
 import { makeEntry, opening } from './make';
@@ -179,6 +180,30 @@ describe('store', () => {
     await store.connect({ url: url.replace('abc', 'xyz'), key: connection().key });
     expect(store.getSnapshot().waiting).toBe(0);
   });
+});
+
+describe('messages from the Android app', () => {
+  const id = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+  const hash = (messages: unknown) => `#sms=${encodeURIComponent(JSON.stringify(messages))}`;
+
+  it('waits on every device, even when it came before the sheet was connected', async () => {
+    const sheet = fakeSheet();
+    const phone = new Store(memory(), sheet.fetch);
+    phone.commit(readPhoneMessages(hash([{ id, at: 5, text: 'Rs.67.00 credited & "more" + 100%' }])));
+    await phone.connect({ url, key: sheet.appKey() });
+    await vi.waitFor(() => expect(phone.getSnapshot()).toMatchObject({ loaded: true, waiting: 0 }));
+    const laptop = new Store(memory(), sheet.fetch);
+    await laptop.connect({ url, key: sheet.appKey() });
+    expect(laptop.getSnapshot().data.messages).toMatchObject([{ id, receivedAt: 5, text: 'Rs.67.00 credited & "more" + 100%' }]);
+  });
+
+  it.each([
+    ['no messages', '#connect=x'],
+    ['broken text', '#sms=%7B'],
+    ['an id that is not one', hash([{ id: '../x', at: 5, text: 'a' }])],
+    ['an empty message', hash([{ id, at: 5, text: ' ' }])],
+    ['too many', hash(Array.from({ length: 21 }, () => ({ id, at: 5, text: 'a' })))],
+  ])('ignores %s', (_name, text) => expect(readPhoneMessages(text)).toEqual([]));
 });
 
 describe('connection', () => {

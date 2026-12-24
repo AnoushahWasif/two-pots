@@ -17,6 +17,7 @@ export type Change =
   | { op: 'put'; table: 'entries'; row: Entry }
   | { op: 'put'; table: 'plans'; row: Plan }
   | { op: 'put'; table: 'settings'; row: SettingRow }
+  | { op: 'put'; table: 'messages'; row: Message }
   | { op: 'delete'; table: 'entries' | 'plans'; id: string }
   | { op: 'status'; table: 'messages'; id: string; status: 'saved' | 'ignored' }
   | { op: 'replace'; data: { entries: Entry[]; plans: Plan[]; settings: SettingRow[] } };
@@ -81,6 +82,7 @@ export function applyChanges(data: AppData, changes: readonly Change[]): AppData
     switch (change.op) {
       case 'put':
         if (change.table === 'entries') return { ...now, entries: upsert(now.entries, change.row) };
+        if (change.table === 'messages') return { ...now, messages: upsert(now.messages, change.row) };
         if (change.table === 'plans') return { ...now, plans: upsert(now.plans, change.row) };
         return { ...now, settings: settingsFrom([...settingRows(now.settings), change.row]) };
       case 'delete':
