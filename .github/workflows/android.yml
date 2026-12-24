@@ -32,7 +32,7 @@ jobs:
         run: |
           printf %s "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
-      - run: gradle --no-daemon testReleaseUnitTest lintRelease assembleRelease
+      - run: gradle --no-daemon testDebugUnitTest lintRelease assembleRelease
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ github.ref_type == 'tag' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
