@@ -1,0 +1,151 @@
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { demoStorage } from '../src/data/demo';
+import { Store } from '../src/data/store';
+import { localDate } from '../src/domain/dates';
+import { App } from '../src/ui/App';
+import { fakeSheet } from './fakeSheet';
+import { makeEntry, opening } from './make';
+
+let sheet: ReturnType<typeof fakeSheet>;
+let store: Store;
+const user = userEvent.setup();
+
+beforeEach(async () => {
+  window.scrollTo = vi.fn() as typeof window.scrollTo;
+  sheet = fakeSheet();
+  const storage = demoStorage();
+  storage.clear();
+  store = new Store(storage, sheet.fetch);
+  await store.connect({ url: 'https://script.google.com/macros/s/abc/exec', key: sheet.appKey() });
+});
+afterEach(cleanup);
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const seed = (...rows: ReturnType<typeof makeEntry>[]) => store.commit(rows.map((row) => ({ op: 'put', table: 'entries', row })));
+const start = (shared = '') => render(<App store={store} shared={shared} />);
+const entries = () => store.getSnapshot().data.entries;
+
+describe('app', () => {
+  it('sets up both pots from one bank balance', async () => {
+    start();
+    await user.type(screen.getByLabelText('Amount'), '100,000');
+    await user.click(screen.getByLabelText('Split it'));
+    await user.type(screen.getByLabelText("Amma's part"), '70,000');
+    expect(screen.getByText('Mine gets Rs 30,000')).toBeInTheDocument();
+    await user.click(button('Save'));
+    expect(await screen.findByText('In the bank')).toBeInTheDocument();
+    expect(entries()[0]).toMatchObject({ kind: 'opening', mine: 3000000, other: 7000000 });
+  });
+
+  it('records spending from the chosen pot', async () => {
+    seed(opening(100000, 100000));
+    start();
+    await user.click(button('Money out'));
+    await user.type(screen.getByLabelText('Amount'), '250.50');
+    await user.click(button('Save'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a pot');
+    await user.click(screen.getByLabelText("Amma's"));
+    await user.type(screen.getByLabelText('What was it for?'), 'Flowers');
+    await user.click(button('Save'));
+    expect(await screen.findByText('Flowers')).toBeInTheDocument();
+    expect(entries()[1]).toMatchObject({ kind: 'out', mine: 0, other: -25050 });
+  });
+
+  it('asks before a pot goes below zero, and saves nothing on Cancel', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    seed(opening(10000, 0));
+    start();
+    await user.click(button('Money out'));
+    await user.type(screen.getByLabelText('Amount'), '100.01');
+    await user.click(screen.getByLabelText('Mine'));
+    await user.click(button('Save'));
+    expect(confirm.mock.calls[0]![0]).toContain('Mine would be at −Rs 0.01');
+    expect(entries()).toHaveLength(1);
+  });
+
+  it('pays back what one pot borrowed', async () => {
+    seed(opening(1000, 50000), makeEntry({ kind: 'move', mine: 20000, other: -20000, loan: true }));
+    start();
+    expect(screen.getByText("Mine owes Amma's Rs 200")).toBeInTheDocument();
+    await user.click(button('Pay back'));
+    await user.click(button('Save'));
+    expect(await screen.findByText('Paid back')).toBeInTheDocument();
+    expect(screen.queryByText(/owes/)).not.toBeInTheDocument();
+  });
+
+  it('turns a captured bank message into one entry once a pot is chosen', async () => {
+    seed(opening(1000000, 0));
+    await vi.waitFor(() => expect(store.getSnapshot().waiting).toBe(0));
+    sheet.post('Your debit card was used for PKR 2,450.00 at SHOP. Balance PKR 7,550.00', { key: sheet.smsKey(), from: 'BAHL' });
+    await store.sync();
+    start();
+    await user.click(button('1 bank message needs a pot'));
+    expect(screen.getByText(/your pots will match the bank: Rs 7,550/)).toBeInTheDocument();
+    await user.click(button('Save'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a pot');
+    await user.click(screen.getByLabelText('Mine'));
+    await user.click(button('Save'));
+    expect(screen.getByText('No messages waiting.')).toBeInTheDocument();
+    expect(entries()[1]).toMatchObject({ kind: 'out', mine: -245000, date: localDate() });
+    await vi.waitFor(() => expect(sheet.sync().data.messages).toEqual([]));
+  });
+
+  it('warns when the bank sent two messages for one payment', async () => {
+    seed(opening(1000000, 0), makeEntry({ mine: -50000, date: localDate(), note: 'Shoes' }));
+    start('PKR 500 debited');
+    await user.click(button('Read messages'));
+    expect(screen.getByText(/You already have Rs 500 .*Shoes/)).toBeInTheDocument();
+    await user.click(button('Ignore'));
+    expect(entries()).toHaveLength(2);
+  });
+
+  it('shows how far off the bank balance is and offers the missing amount', async () => {
+    seed(opening(100000, 0));
+    start();
+    await user.click(button('Match with bank'));
+    await user.type(screen.getByLabelText('Balance your bank shows'), '1000');
+    expect(screen.getByText('They match.')).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Balance your bank shows'));
+    await user.type(screen.getByLabelText('Balance your bank shows'), '985');
+    await user.click(button('Add Rs 15'));
+    expect(screen.getByLabelText('Amount')).toHaveValue('15');
+    expect(screen.getByLabelText('Category')).toHaveValue('Bank charges');
+  });
+
+  it('edits and deletes an entry from history', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    seed(opening(100000, 0), makeEntry({ mine: -5000, note: 'Taxi' }));
+    start();
+    await user.click(within(screen.getByRole('navigation')).getByText('History'));
+    await user.click(button(/Taxi/));
+    await user.click(button('Delete'));
+    expect(await screen.findByText('1 entry')).toBeInTheDocument();
+    expect(entries()).toHaveLength(1);
+  });
+
+  it('sets money aside for a plan', async () => {
+    seed(opening(100000, 0));
+    start();
+    await user.click(within(screen.getByRole('navigation')).getByText('Plans'));
+    await user.click(button('New plan'));
+    await user.type(screen.getByLabelText('Name'), 'Fee');
+    await user.type(screen.getByLabelText('Set aside'), '400');
+    await user.click(screen.getByLabelText('Mine'));
+    await user.click(button('Save'));
+    await user.click(within(screen.getByRole('navigation')).getByText('Home'));
+    expect(screen.getByText(/Rs 600 free/)).toBeInTheDocument();
+  });
+
+  it('asks before using a connect link', async () => {
+    const { pathname } = window.location;
+    window.history.replaceState(null, '', `${pathname}#connect=${encodeURIComponent('https://script.google.com/macros/s/other/exec')}&key=${'b'.repeat(64)}`);
+    start();
+    expect(screen.getByText(/already uses a sheet/)).toBeInTheDocument();
+    await user.click(button('Cancel'));
+    expect(store.getSnapshot().connection?.url).toContain('/abc/');
+    window.history.replaceState(null, '', pathname);
+  });
+});
