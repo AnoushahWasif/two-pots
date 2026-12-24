@@ -89,7 +89,8 @@ export class Store {
   connect(connection: Connection) {
     const old = this.read<Connection>(CONNECTION);
     // The same sheet with a new key keeps unsent changes. A different sheet must not receive them.
-    if (old?.url !== connection.url) this.forget();
+    // Without an old sheet, what's waiting came from the Android app before setup, and belongs here.
+    if (old && old.url !== connection.url) this.forget();
     this.storage.setItem(CONNECTION, JSON.stringify(connection));
     this.update('idle');
     return this.sync();
