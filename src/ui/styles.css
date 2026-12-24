@@ -63,7 +63,7 @@ label, legend { font-weight: 600; font-size: 0.95rem; }
 .notice { background: var(--notice); border-radius: 10px; padding: 10px 12px; }
 .problem { color: var(--bad); border-left: 4px solid var(--bad); padding: 4px 0 4px 12px; }
 .problem ul { padding-left: 18px; }
-.sync:is([data-status='offline'], [data-status='failed'], [data-status='wrong-key']) { color: var(--bad); }
+.sync:is([data-status='offline'], [data-status='blocked'], [data-status='failed'], [data-status='wrong-key']) { color: var(--bad); }
 blockquote { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--soft); border-left: 3px solid var(--line); padding-left: 12px; }
 .qr { width: min(100%, 320px); }
 

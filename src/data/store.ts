@@ -6,7 +6,7 @@ const SAVED = 'two-pots.saved';
 const WAITING = 'two-pots.waiting.';
 const TIMEOUT_MS = 30_000;
 
-export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'wrong-key' | 'failed';
+export type SyncStatus = 'idle' | 'syncing' | 'offline' | 'blocked' | 'wrong-key' | 'failed';
 export type Snapshot = {
   data: AppData;
   connection: Connection | null;
@@ -163,7 +163,8 @@ export class Store {
         return this.update('failed');
       }
     } catch {
-      return this.update('offline');
+      // Online but no answer: usually Google sent the request to its sign-in page, which the browser blocks.
+      return this.update(globalThis.navigator?.onLine === false ? 'offline' : 'blocked');
     }
     // Disconnected, or moved to another sheet, while waiting: this answer is for the old one.
     if (this.read<Connection>(CONNECTION)?.url !== connection.url) return this.update('idle');

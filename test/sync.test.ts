@@ -122,6 +122,7 @@ describe('store', () => {
     const before = new Store(storage, flaky);
     await before.connect(connection());
     online = false;
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     before.commit([put(opening(1000, 0))]);
     before.commit([put(makeEntry({ mine: -100 }))]);
     await vi.waitFor(() => expect(before.getSnapshot().status).toBe('offline'));
@@ -130,6 +131,7 @@ describe('store', () => {
     expect(after.getSnapshot()).toMatchObject({ waiting: 2 });
     expect(after.getSnapshot().data.entries).toHaveLength(2);
     online = true;
+    onLine.mockReturnValue(true);
     await after.sync();
     expect(after.getSnapshot()).toMatchObject({ waiting: 0, status: 'idle' });
     expect(sheet.sync().data.entries).toHaveLength(2);
@@ -161,6 +163,12 @@ describe('store', () => {
     store.commit([put(opening(5, 5))]);
     await vi.waitFor(() => expect(store.getSnapshot().status).toBe(status));
     expect(store.getSnapshot().waiting).toBe(1);
+  });
+
+  it('points at the script, not the internet, when only the sheet is unreachable', async () => {
+    const store = new Store(memory(), async () => Promise.reject(new TypeError('Failed to fetch')));
+    await store.connect(connection());
+    expect(store.getSnapshot().status).toBe('blocked');
   });
 
   it('does not send one sheet\'s changes to another', async () => {
