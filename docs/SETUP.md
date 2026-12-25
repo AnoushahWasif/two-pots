@@ -29,7 +29,20 @@ On Samsung, **Settings → Security and privacy → Auto Blocker** may have to b
 
 An iPhone, or a phone without the APK, can use the web page: Chrome menu **⋮ → Add to Home screen → Install**.
 
-## 4. Bank messages
+## 4. Other banks (optional)
+
+**Settings → Other banks**: type the name as it's written in the bank's messages, and what's in it now. All of that money counts as the first pot's.
+
+If it asks you to update the sheet first, the script is from before this feature. On a laptop:
+
+1. Press **Copy the new script** there.
+2. In the sheet: **Extensions → Apps Script**. Select everything in `Code.gs`, paste over it and save.
+3. **Deploy → Manage deployments → pencil → Version: New version → Deploy**. Not "New deployment": that makes a second address, and your phones would keep using the old one.
+4. Press **Sync now** in the app.
+
+The keys and the address stay the same, and so does everything already in the sheet.
+
+## 5. Bank messages
 
 Copy the message and press **Paste message**. It reads who, how much and when, and you tap the pot.
 
