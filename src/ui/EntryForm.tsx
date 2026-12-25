@@ -99,6 +99,7 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
           {offerCharge && (
             <button
               type="button"
+              className="charge"
               onClick={() => {
                 setNote('Bank charge');
                 setCategory(CHARGES);

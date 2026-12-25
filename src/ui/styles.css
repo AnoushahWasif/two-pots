@@ -79,6 +79,7 @@ label, legend { font-weight: 600; font-size: 0.95rem; }
 .quick button { flex: none; display: grid; justify-items: start; gap: 0; max-width: 220px; padding: 8px 16px; border-color: transparent; border-radius: 16px; text-align: left; }
 .quick strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .quick span { font-size: 0.85rem; font-weight: 400; }
+.quick .charge { background: var(--surface); }
 .quick .mine { background: var(--mine-tint); color: var(--mine); }
 .quick .other { background: var(--other-tint); color: var(--other); }
 .check { display: flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 400; }
