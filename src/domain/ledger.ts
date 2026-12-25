@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { validDate } from './dates';
-import { MAX_PAISA } from './money';
+import { formatDate, validDate } from './dates';
+import { MAX_PAISA, rupees } from './money';
 
 export const POTS = ['mine', 'other'] as const;
 export type Pot = (typeof POTS)[number];
@@ -92,6 +92,21 @@ export function owed(entries: readonly Entry[]): { from: Pot; amount: number } |
 
 export function planSpent(plan: Plan, entries: readonly Entry[]): number {
   return entries.reduce((sum, entry) => (entry.planId === plan.id ? sum - entry.mine - entry.other : sum), 0);
+}
+
+/** A plan and its payments as plain text for a message, oldest first. Nothing else about the pot is in it. */
+export function planText(plan: Plan, entries: readonly Entry[]): string {
+  const spent = planSpent(plan, entries);
+  const left = plan.budget - spent;
+  const payments = newestFirst(entries.filter((entry) => entry.planId === plan.id)).reverse();
+  return [
+    plan.name,
+    `Budget: ${rupees(plan.budget)}`,
+    `Paid: ${rupees(spent)}`,
+    left >= 0 ? `Left: ${rupees(left)}` : `Over by: ${rupees(-left)}`,
+    ...(payments.length > 0 ? ['', 'Payments:'] : []),
+    ...payments.map((entry) => `- ${formatDate(entry.date)}, ${entry.note || entry.category || 'No note'}: ${rupees(-entry.mine - entry.other)}`),
+  ].join('\n');
 }
 
 /** Money in a pot that is promised to unfinished plans. */

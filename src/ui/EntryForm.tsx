@@ -24,7 +24,9 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   const startMine = Math.abs(draft.mine ?? 0);
   const startOther = Math.abs(draft.other ?? 0);
   const [amount, setAmount] = useState(amountText(startMine + startOther));
-  const [where, setWhere] = useState<Where | null>(startMine && startOther ? 'both' : startMine ? 'mine' : startOther ? 'other' : null);
+  const [where, setWhere] = useState<Where | null>(
+    startMine && startOther ? 'both' : startMine ? 'mine' : startOther ? 'other' : (plans.find((plan) => plan.id === draft.planId)?.pot ?? null),
+  );
   const [otherPart, setOtherPart] = useState(startMine && startOther ? amountText(startOther) : '');
   const [date, setDate] = useState(draft.date ?? localDate());
   const [note, setNote] = useState(draft.note ?? '');
@@ -35,8 +37,10 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   const usablePlans = plans.filter((plan) => plan.pot === where && (!plan.done || plan.id === draft.planId));
 
   const isNew = draft.id === undefined && kind !== 'opening';
+  // Paying from a plan: only what was paid from it before, so a tap can't switch to another plan.
+  const earlier = draft.planId ? ledger.entries.filter((entry) => entry.planId === draft.planId) : ledger.entries;
   const suggestions = isNew
-    ? suggestEntries(ledger.entries, kind, note).filter((item) => item.note !== note || item.pot !== where)
+    ? suggestEntries(earlier, kind, note).filter((item) => item.note !== note || item.pot !== where)
     : [];
 
   function fill(item: Suggestion) {

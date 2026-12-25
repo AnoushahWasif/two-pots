@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 
 import { localDate } from '../domain/dates';
 import { POTS, potName, type Pot, type Settings } from '../domain/ledger';
@@ -64,4 +64,28 @@ export function Problem({ children }: { children: ReactNode }) {
       {children}
     </p>
   ) : null;
+}
+
+export function ShareButton({ label, text }: { label: string; text: () => string }) {
+  const [shared, setShared] = useState('');
+  async function share() {
+    try {
+      // Phones get the share sheet; most laptops only have copy.
+      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) return await navigator.share({ text: text() });
+      await navigator.clipboard.writeText(text());
+      setShared('Copied. Paste it into a message.');
+    } catch (error) {
+      if ((error as Error).name !== 'AbortError') setShared("Couldn't share it on this device.");
+    }
+  }
+  return (
+    <>
+      <button type="button" onClick={() => void share()}>
+        {label}
+      </button>
+      <p role="status" className="hint">
+        {shared}
+      </p>
+    </>
+  );
 }

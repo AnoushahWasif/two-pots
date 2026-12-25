@@ -30,7 +30,7 @@ export function demoStorage(): Storage {
       entry(2, 12, { other: -45_000_00, note: 'Decor advance', category: 'Functions', planId: 'plan-mehndi' }),
       entry(3, 9, { mine: -14_200_00, note: 'University application', category: 'Applications', planId: 'plan-fee' }),
       entry(4, 5, { kind: 'move', mine: 5_000_00, other: -5_000_00, note: 'Until payday', loan: true }),
-      entry(5, 2, { other: -18_750_00, note: 'Fabric and lace', category: 'Shopping' }),
+      entry(5, 2, { other: -18_750_00, note: 'Fabric and lace', category: 'Shopping', planId: 'plan-mehndi' }),
       entry(6, 1, { kind: 'in', mine: 35_000_00, note: 'Freelance payment', category: 'Other' }),
     ],
     messages: [

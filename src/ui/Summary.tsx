@@ -5,6 +5,7 @@ import { POTS, potName, type Ledger, type Pot } from '../domain/ledger';
 import { rupees } from '../domain/money';
 import { monthText, potMonth, summaryLines } from '../domain/summary';
 import { Icon } from './art';
+import { ShareButton } from './parts';
 
 export function Summary({ ledger }: { ledger: Ledger }) {
   const thisMonth = localDate().slice(0, 7);
@@ -31,22 +32,9 @@ export function Summary({ ledger }: { ledger: Ledger }) {
 }
 
 function PotSummary({ ledger, pot, month }: { ledger: Ledger; pot: Pot; month: string }) {
-  const [shared, setShared] = useState('');
   const data = potMonth(ledger.entries, pot, month);
   const name = potName(ledger.settings, pot);
   const most = data.categories[0]?.amount ?? 0;
-
-  async function share() {
-    const text = monthText(name, month, data);
-    try {
-      // Phones get the share sheet; most laptops only have copy.
-      if (navigator.share && window.matchMedia('(pointer: coarse)').matches) return await navigator.share({ text });
-      await navigator.clipboard.writeText(text);
-      setShared('Copied. Paste it into a message.');
-    } catch (error) {
-      if ((error as Error).name !== 'AbortError') setShared("Couldn't share it on this device.");
-    }
-  }
 
   return (
     <section className={`card stack month ${pot}`} aria-label={name}>
@@ -76,12 +64,7 @@ function PotSummary({ ledger, pot, month }: { ledger: Ledger; pot: Pot; month: s
       ) : (
         <p className="empty">Nothing spent this month.</p>
       )}
-      <button type="button" onClick={() => void share()}>
-        Share summary
-      </button>
-      <p role="status" className="hint">
-        {shared}
-      </p>
+      <ShareButton label="Share summary" text={() => monthText(name, month, data)} />
     </section>
   );
 }
