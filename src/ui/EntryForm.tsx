@@ -96,14 +96,6 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
       </Field>
       {(suggestions.length > 0 || offerCharge) && (
         <div className="quick" role="group" aria-label="Fill in from before">
-          {suggestions.map((item) => (
-            <button key={`${item.pot} ${item.note}`} type="button" className={item.pot} onClick={() => fill(item)}>
-              <strong>{item.note}</strong>
-              <span>
-                {potName(settings, item.pot)}, {rupees(item.amount)}
-              </span>
-            </button>
-          ))}
           {offerCharge && (
             <button
               type="button"
@@ -113,9 +105,17 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
               }}
             >
               <strong>Bank charge</strong>
-              <span>SMS alerts, card or transfer fees</span>
+              <span>SMS alerts, fees</span>
             </button>
           )}
+          {suggestions.map((item) => (
+            <button key={`${item.pot} ${item.note}`} type="button" className={item.pot} onClick={() => fill(item)}>
+              <strong>{item.note}</strong>
+              <span>
+                {potName(settings, item.pot)}, {rupees(item.amount)}
+              </span>
+            </button>
+          ))}
         </div>
       )}
       <Choice<Where>
