@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 
 import { localDate, validDate } from '../domain/dates';
-import { CATEGORIES, EntrySchema, overdrawnBy, potName, type Entry, type Ledger, type Pot } from '../domain/ledger';
+import { bankName, CATEGORIES, EntrySchema, MAIN, overdrawnBy, potName, type Entry, type Ledger, type Pot } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
 import { suggestEntries, type Suggestion } from '../domain/suggest';
-import { AmountField, amountText, Choice, DateField, Field, potOptions, Problem } from './parts';
+import { AmountField, amountText, bankOptions, Choice, DateField, Field, potOptions, Problem } from './parts';
 
 type Where = Pot | 'both';
 const CHARGES: (typeof CATEGORIES)[number] = 'Bank charges';
@@ -13,7 +13,11 @@ const CHARGES: (typeof CATEGORIES)[number] = 'Bank charges';
 export function confirmOverdraw(ledger: Ledger, next: Entry[]): boolean {
   const pots = overdrawnBy(ledger.entries, next);
   if (pots.length === 0) return true;
-  const lines = pots.map(({ pot, balance }) => `${potName(ledger.settings, pot)} would be at ${rupees(balance)}.`);
+  const { settings } = ledger;
+  const lines = pots.map(({ pot, bank, balance }) => {
+    const place = settings.banks.length > 0 && pot === 'mine' ? ` in ${bankName(settings, bank)}` : '';
+    return `${potName(settings, pot)}${place} would be at ${rupees(balance)}.`;
+  });
   return window.confirm(`${lines.join('\n')}\n\nSave anyway? You can move money between the pots afterwards.`);
 }
 
@@ -25,9 +29,12 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   const startMine = Math.abs(draft.mine ?? 0);
   const startOther = Math.abs(draft.other ?? 0);
   const [amount, setAmount] = useState(amountText(startMine + startOther));
-  const [where, setWhere] = useState<Where | null>(
+  const [bank, setBank] = useState(draft.bank ?? MAIN);
+  const [chosen, setWhere] = useState<Where | null>(
     startMine && startOther ? 'both' : startMine ? 'mine' : startOther ? 'other' : (plans.find((plan) => plan.id === draft.planId)?.pot ?? null),
   );
+  // Only the main bank holds both pots.
+  const where = bank === MAIN ? chosen : 'mine';
   const [otherPart, setOtherPart] = useState(startMine && startOther ? amountText(startOther) : '');
   const [date, setDate] = useState(draft.date ?? localDate());
   const [note, setNote] = useState(draft.note ?? '');
@@ -35,13 +42,16 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   const [planId, setPlanId] = useState(draft.planId ?? '');
   const [problem, setProblem] = useState('');
 
+  // The second pot's plans can only be paid from the main bank.
+  const askBank =
+    settings.banks.length > 0 && kind !== 'opening' && !plans.some((plan) => plan.id === draft.planId && plan.pot === 'other');
   const usablePlans = plans.filter((plan) => plan.pot === where && (!plan.done || plan.id === draft.planId));
 
   const isNew = draft.id === undefined && kind !== 'opening';
   // Paying from a plan: only what was paid from it before, so a tap can't switch to another plan.
   const earlier = draft.planId ? ledger.entries.filter((entry) => entry.planId === draft.planId) : ledger.entries;
   const suggestions = isNew
-    ? suggestEntries(earlier, kind, note).filter((item) => item.note !== note || item.pot !== where)
+    ? suggestEntries(earlier, kind, note).filter((item) => item.note !== note || item.pot !== where || item.bank !== bank)
     : [];
 
   // Until one has been saved and shows up in the suggestions by itself.
@@ -50,6 +60,7 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   function fill(item: Suggestion) {
     setNote(item.note);
     setWhere(item.pot);
+    setBank(item.bank);
     setCategory(item.category);
     setPlanId(item.planId ?? '');
     // An amount already typed is this payment's real one.
@@ -81,6 +92,7 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
       category,
       planId: kind === 'out' && usablePlans.some((plan) => plan.id === planId) ? planId : null,
       loan: false,
+      bank,
     });
     if (confirmOverdraw(ledger, [entry])) onSave(entry);
   }
@@ -110,21 +122,24 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
             </button>
           )}
           {suggestions.map((item) => (
-            <button key={`${item.pot} ${item.note}`} type="button" className={item.pot} onClick={() => fill(item)}>
+            <button key={`${item.pot} ${item.bank} ${item.note}`} type="button" className={item.pot} onClick={() => fill(item)}>
               <strong>{item.note}</strong>
               <span>
-                {potName(settings, item.pot)}, {rupees(item.amount)}
+                {item.bank === MAIN ? potName(settings, item.pot) : bankName(settings, item.bank)}, {rupees(item.amount)}
               </span>
             </button>
           ))}
         </div>
       )}
-      <Choice<Where>
-        label={kind === 'out' ? 'Which pot paid?' : 'Which pot is it for?'}
-        options={kind === 'out' ? potOptions(settings) : [...potOptions(settings), { value: 'both', label: 'Split it' }]}
-        value={where}
-        onChange={setWhere}
-      />
+      {askBank && <Choice label="Which bank?" options={bankOptions(settings)} value={bank} onChange={setBank} />}
+      {bank === MAIN && (
+        <Choice<Where>
+          label={kind === 'out' ? 'Which pot paid?' : 'Which pot is it for?'}
+          options={kind === 'out' ? potOptions(settings) : [...potOptions(settings), { value: 'both', label: 'Split it' }]}
+          value={where}
+          onChange={setWhere}
+        />
+      )}
       {where === 'both' && (
         <AmountField
           label={`${settings.otherName} part`}

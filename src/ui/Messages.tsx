@@ -1,12 +1,12 @@
 import { useState } from 'react';
 
-import { readMessage, readMessages } from '../domain/bankMessage';
+import { guessBank, readMessage, readMessages } from '../domain/bankMessage';
 import { formatDate, localDate } from '../domain/dates';
-import { balances, findDuplicate, POTS, potName, type Entry, type Ledger, type Message, type Pot } from '../domain/ledger';
+import { bankBalance, bankName, findDuplicate, MAIN, POTS, potName, transferEntry, type Entry, type Ledger, type Message, type Pot } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
 import { suggestEntries } from '../domain/suggest';
 import { confirmOverdraw } from './EntryForm';
-import { AmountField, amountText, Choice, DateField, Field, Problem } from './parts';
+import { AmountField, amountText, bankOptions, Choice, DateField, Field, Problem } from './parts';
 
 type Direction = 'in' | 'out';
 
@@ -22,19 +22,30 @@ export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Led
   // Opened by itself only when the message left something to check.
   const [details, setDetails] = useState(!read.direction || !read.amount || read.otherAmounts || read.skip !== null);
   const [problem, setProblem] = useState('');
+  const [bank, setBank] = useState(() => guessBank(`${message.from} ${message.text}`, settings));
+  // My own money changing banks: undefined until asked for, null until the other bank is chosen.
+  const [otherBank, setOtherBank] = useState<string | null | undefined>();
+  const manyBanks = settings.banks.length > 0;
 
   const size = parseAmount(amount);
   const name = note.trim();
-  const duplicate = direction && size ? findDuplicate(entries, { kind: direction, amount: size, date }) : null;
+  const duplicate = direction && size ? findDuplicate(entries, { kind: direction, amount: size, date, bank }) : null;
   const before = direction && name
-    ? suggestEntries(entries, direction, name, Infinity).filter((item) => item.note.toLowerCase() === name.toLowerCase())
+    ? suggestEntries(entries, direction, name, Infinity).filter((item) => item.bank === bank && item.note.toLowerCase() === name.toLowerCase())
     : [];
   const usual = before.length === 1 ? before[0]!.pot : null;
 
-  function save(pot: Pot) {
+  function save(pot: Pot | 'transfer') {
     if (!size) return setProblem('Type the amount in rupees.');
     if (!direction) return setProblem('Choose whether money came in or went out.');
     if (!date || date > today) return setProblem('Choose a date that is today or earlier.');
+    if (pot === 'transfer') {
+      if (typeof otherBank !== 'string') return setProblem('Choose the other bank.');
+      const [from, to] = direction === 'out' ? [bank, otherBank] : [otherBank, bank];
+      const move = transferEntry({ id: message.id, from, to, amount: size, date, note: '' });
+      if (confirmOverdraw(ledger, [move])) onSave(move);
+      return;
+    }
     const signed = direction === 'out' ? -size : size;
     const entry: Entry = {
       // The message's own id, so saving it on the phone and the laptop makes one entry, not two.
@@ -48,6 +59,9 @@ export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Led
       planId: null,
       loan: false,
       createdAt: Date.now(),
+      bank,
+      toBank: MAIN,
+      transfer: 0,
     };
     if (confirmOverdraw(ledger, [entry])) onSave(entry);
   }
@@ -67,8 +81,9 @@ export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Led
       {read.skip && <p className="notice">{read.skip}. Ignore it unless money really moved.</p>}
       {duplicate && (
         <p className="notice">
-          You already have {rupees(size!)} on {formatDate(date)}
-          {duplicate.note && ` (${duplicate.note})`}. The bank may have sent two messages for one payment.
+          {duplicate.kind === 'transfer'
+            ? `You already saved this as ${bankName(settings, duplicate.bank)} → ${bankName(settings, duplicate.toBank)}. Ignore this message.`
+            : `You already have ${rupees(size!)} on ${formatDate(date)}${duplicate.note && ` (${duplicate.note})`}. The bank may have sent two messages for one payment.`}
         </p>
       )}
       {read.otherAmounts && <p className="notice">There is more than one amount in this message. Check this is the right one.</p>}
@@ -91,11 +106,35 @@ export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Led
           <DateField value={date} onChange={setDate} />
         </>
       )}
+      {manyBanks && (
+        <Choice
+          label="Which bank sent this?"
+          options={bankOptions(settings)}
+          value={bank}
+          onChange={(next) => {
+            setBank(next);
+            if (otherBank) setOtherBank(null);
+          }}
+        />
+      )}
+      {otherBank !== undefined && (
+        <Choice
+          label={direction === 'in' ? 'Came from which bank?' : 'Went to which bank?'}
+          options={bankOptions(settings).filter((option) => option.value !== bank)}
+          value={otherBank}
+          onChange={setOtherBank}
+        />
+      )}
       <Problem>{problem}</Problem>
-      <div role="group" aria-label="Save to" className="stack">
-        <p>{direction === 'in' ? 'Whose money is it?' : 'Which pot paid?'} Tap to save.</p>
+      {otherBank !== undefined ? (
+        <button type="button" className="save mine" onClick={() => save('transfer')}>
+          Save as moved between banks
+        </button>
+      ) : (
+        <div role="group" aria-label="Save to" className="stack">
+        <p>{bank !== MAIN ? 'Tap to save.' : `${direction === 'in' ? 'Whose money is it?' : 'Which pot paid?'} Tap to save.`}</p>
         <div className="row">
-          {POTS.map((pot) => (
+          {POTS.filter((pot) => bank === MAIN || pot === 'mine').map((pot) => (
             <button key={pot} type="button" className={`save ${pot}`} onClick={() => save(pot)}>
               <span>
                 {potName(settings, pot)}
@@ -104,14 +143,20 @@ export function MessageCard({ ledger, message, onSave, onIgnore }: { ledger: Led
             </button>
           ))}
         </div>
-      </div>
+        </div>
+      )}
       {read.balance !== null && direction && size && (
-        <BalanceNote bank={read.balance} pots={balances(entries).total + (direction === 'out' ? -size : size)} />
+        <BalanceNote bank={read.balance} pots={bankBalance(entries, bank) + (direction === 'out' ? -size : size)} />
       )}
       <div className="line">
         {!details && (
           <button type="button" className="link" onClick={() => setDetails(true)}>
             Change something
+          </button>
+        )}
+        {manyBanks && (
+          <button type="button" className="link" onClick={() => setOtherBank(otherBank === undefined ? null : undefined)}>
+            {otherBank === undefined ? 'I moved this between my banks' : 'It was a payment'}
           </button>
         )}
         <button type="button" className="link" onClick={onIgnore}>
@@ -126,8 +171,8 @@ function BalanceNote({ bank, pots }: { bank: number; pots: number }) {
   return (
     <p className="hint">
       {bank === pots
-        ? `Once saved, your pots will match the bank: ${rupees(bank)}.`
-        : `The bank said ${rupees(bank)} was left, but your pots will add up to ${rupees(pots)}. Another payment may be missing or still waiting here.`}
+        ? `Once saved, this app will match the bank: ${rupees(bank)}.`
+        : `The bank said ${rupees(bank)} was left, but this app will have ${rupees(pots)} there. Another payment may be missing or still waiting here.`}
     </p>
   );
 }

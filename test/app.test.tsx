@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { demoStorage } from '../src/data/demo';
+import { bankRow } from '../src/data/changes';
 import { Store } from '../src/data/store';
 import { localDate } from '../src/domain/dates';
 import { App } from '../src/ui/App';
@@ -99,7 +100,7 @@ describe('app', () => {
     await store.sync();
     start();
     await user.click(button('1 bank message needs a pot'));
-    expect(screen.getByText(/your pots will match the bank: Rs 7,550/)).toBeInTheDocument();
+    expect(screen.getByText(/this app will match the bank: Rs 7,550/)).toBeInTheDocument();
     await user.click(button('Mine'));
     expect(await screen.findByText('In the bank')).toBeInTheDocument();
     expect(entries()[1]).toMatchObject({ kind: 'out', mine: -245000, date: localDate(), note: 'Shop' });
@@ -276,5 +277,150 @@ describe('app', () => {
     await user.click(button('Cancel'));
     expect(store.getSnapshot().connection?.url).toContain('/abc/');
     window.history.replaceState(null, '', pathname);
+  });
+
+  describe('other banks', () => {
+    const meezan = { id: 'meezan', name: 'Meezan' };
+    const withMeezan = (...rows: ReturnType<typeof makeEntry>[]) => {
+      store.commit([{ op: 'put', table: 'settings', row: bankRow(meezan) }]);
+      seed(opening(100000, 500000), makeEntry({ kind: 'opening', mine: 30000, bank: 'meezan' }), ...rows);
+    };
+    const banks = () => within(screen.getByRole('list', { name: 'Banks' })).getAllByRole('listitem').map((item) => item.textContent);
+    const settings = () => user.click(button('Settings'));
+    const synced = () => vi.waitFor(() => expect(store.getSnapshot().waiting).toBe(0));
+
+    it('adds a bank with what is in it, refuses the same name, and removes it again', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      seed(opening(100000, 500000));
+      start();
+      expect(screen.queryByRole('list', { name: 'Banks' })).not.toBeInTheDocument();
+      await settings();
+      await user.type(screen.getByLabelText('Bank name'), ' bahl ');
+      await user.type(screen.getByLabelText('In it now'), '300');
+      await user.click(button('Add bank'));
+      expect(screen.getByRole('alert')).toHaveTextContent('already have a bank');
+      await user.clear(screen.getByLabelText('Bank name'));
+      await user.type(screen.getByLabelText('Bank name'), 'Meezan');
+      await user.click(button('Add bank'));
+      await user.click(button('Home'));
+      expect(screen.getByText('In all your banks')).toBeInTheDocument();
+      expect(banks()).toEqual(['BAHL Rs 6,000', 'Meezan Rs 300']);
+      await synced();
+      expect(sheet.sync().data.entries[1]).toMatchObject({ kind: 'opening', mine: 30000, other: 0, bank: 'meezan' });
+      await settings();
+      await user.click(button('Remove Meezan'));
+      await synced();
+      expect(sheet.sync().data.entries).toHaveLength(1);
+      expect(store.getSnapshot().data).toMatchObject({ problems: [], settings: { banks: [] } });
+    });
+
+    it('asks for the new script before a bank can be added', async () => {
+      const old: typeof fetch = async (...args) => {
+        const reply = await (await sheet.fetch(...args)).json();
+        delete reply.data.version;
+        return new Response(JSON.stringify(reply));
+      };
+      const storage = demoStorage();
+      storage.clear();
+      store = new Store(storage, old);
+      await store.connect({ url: 'https://script.google.com/macros/s/abc/exec', key: sheet.appKey() });
+      seed(opening(100000, 0));
+      start();
+      await settings();
+      expect(screen.queryByLabelText('Bank name')).not.toBeInTheDocument();
+      await user.click(button('Copy the new script'));
+      expect(await screen.findByText('Copied')).toBeInTheDocument();
+      expect(await navigator.clipboard.readText()).toContain('const VERSION = 2');
+    });
+
+    it("spends from another bank as Mine, even after Amma's was chosen", async () => {
+      withMeezan();
+      start();
+      await user.click(button('Money out'));
+      await user.type(screen.getByLabelText('Amount'), '100');
+      await user.click(screen.getByLabelText("Amma's"));
+      await user.click(screen.getByLabelText('Meezan'));
+      expect(screen.queryByLabelText("Amma's")).not.toBeInTheDocument();
+      await user.click(button('Save'));
+      expect(await screen.findByRole('list', { name: 'Banks' })).toBeInTheDocument();
+      expect(entries()[2]).toMatchObject({ mine: -10000, other: 0, bank: 'meezan' });
+      expect(banks()).toEqual(['BAHL Rs 6,000', 'Meezan Rs 200']);
+    });
+
+    it("moves money between banks, and asks before using Amma's", async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+      withMeezan();
+      start();
+      await user.click(button('Move'));
+      await user.click(screen.getByLabelText('Banks'));
+      await user.type(screen.getByLabelText('Amount'), '1500');
+      await user.click(button('Save'));
+      expect(confirm.mock.calls[0]![0]).toContain('Mine in BAHL would be at −Rs 500');
+      expect(entries()).toHaveLength(2);
+      await user.clear(screen.getByLabelText('Amount'));
+      await user.type(screen.getByLabelText('Amount'), '400');
+      await user.click(button('Save'));
+      expect(await screen.findByText(/BAHL → Meezan/)).toBeInTheDocument();
+      expect(banks()).toEqual(['BAHL Rs 5,600', 'Meezan Rs 700']);
+      await user.click(button(/BAHL → Meezan/));
+      expect(screen.getByLabelText('Amount')).toHaveValue('400');
+      expect(screen.queryByLabelText('Pots')).not.toBeInTheDocument();
+    });
+
+    it("saves another bank's message there, and spots the second message about a transfer", async () => {
+      withMeezan();
+      start('PKR 100.00 paid from your Meezan account to Sara Example. Balance PKR 200.00');
+      await user.click(button('Read messages'));
+      expect(screen.getByLabelText('Meezan')).toBeChecked();
+      expect(screen.getByText(/this app will match the bank: Rs 200/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Amma's/ })).not.toBeInTheDocument();
+      await user.click(button(/^Mine/));
+      await vi.waitFor(() => expect(entries()[2]).toMatchObject({ mine: -10000, bank: 'meezan' }));
+      cleanup();
+
+      start('BAHL: PKR 400.00 debited from your account');
+      await user.click(button('Read messages'));
+      await user.click(button('I moved this between my banks'));
+      await user.click(button('Save as moved between banks'));
+      expect(screen.getByRole('alert')).toHaveTextContent('Choose the other bank');
+      await user.click(within(screen.getByRole('group', { name: 'Went to which bank?' })).getByLabelText('Meezan'));
+      await user.click(button('Save as moved between banks'));
+      await vi.waitFor(() => expect(entries()[3]).toMatchObject({ kind: 'transfer', bank: '', toBank: 'meezan', transfer: 40000 }));
+      cleanup();
+
+      start('Meezan: PKR 400.00 credited to your account');
+      await user.click(button('Read messages'));
+      expect(screen.getByText(/already saved this as BAHL → Meezan/)).toBeInTheDocument();
+    });
+
+    it('matches one bank at a time, and renames without losing entries', async () => {
+      withMeezan();
+      start();
+      await user.click(button('Match with bank'));
+      await user.click(screen.getByLabelText('Meezan'));
+      await user.type(screen.getByLabelText('Balance your bank shows'), '285');
+      await user.click(button('Add Rs 15'));
+      expect(screen.getByLabelText('Meezan')).toBeChecked();
+      await user.click(button('Save'));
+      await screen.findByText('This app has Rs 6,000 there.');
+      await user.click(screen.getByLabelText('Meezan'));
+      expect(screen.getByText('This app has Rs 285 there.')).toBeInTheDocument();
+      await settings();
+      await user.clear(screen.getByLabelText('Other bank 1'));
+      await user.type(screen.getByLabelText('Other bank 1'), 'My Meezan');
+      await user.click(button('Save names'));
+      await user.click(button('Home'));
+      expect(banks()).toEqual(['BAHL Rs 6,000', 'My Meezan Rs 285']);
+    });
+
+    it("keeps a plan of Amma's in the main bank", async () => {
+      withMeezan();
+      store.commit([{ op: 'put', table: 'plans', row: { id: 'p', pot: 'other', name: 'Eid', budget: 1000, done: false, createdAt: 1 } }]);
+      start();
+      await user.click(within(screen.getByRole('navigation')).getByText('Plans'));
+      await user.click(button(/Eid/));
+      await user.click(button('Pay from this plan'));
+      expect(screen.queryByText('Which bank?')).not.toBeInTheDocument();
+    });
   });
 });

@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react';
 
 import { localDate } from '../domain/dates';
-import { POTS, potName, type Pot, type Settings } from '../domain/ledger';
+import { allBanks, POTS, potName, type Pot, type Settings } from '../domain/ledger';
 import { plainAmount } from '../domain/money';
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
@@ -54,6 +54,8 @@ export function Choice<T extends string>({ label, options, value, onChange }: { 
 }
 
 export const potOptions = (settings: Settings) => POTS.map((pot: Pot) => ({ value: pot, label: potName(settings, pot) }));
+
+export const bankOptions = (settings: Settings) => allBanks(settings).map(({ id, name }) => ({ value: id, label: name }));
 
 /** Text for an amount input. Empty for 0, so typing doesn't start after a zero. */
 export const amountText = (paisa: number) => (paisa === 0 ? '' : plainAmount(paisa));

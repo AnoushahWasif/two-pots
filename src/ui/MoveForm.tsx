@@ -1,12 +1,80 @@
 import { useState, type FormEvent } from 'react';
 
 import { localDate, validDate } from '../domain/dates';
-import { EntrySchema, otherPot, owed, potName, type Entry, type Ledger, type Pot } from '../domain/ledger';
+import { EntrySchema, MAIN, otherPot, owed, potName, transferEntry, type Entry, type Ledger, type Pot } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
 import { confirmOverdraw } from './EntryForm';
-import { AmountField, amountText, Choice, DateField, Field, Problem } from './parts';
+import { AmountField, amountText, bankOptions, Choice, DateField, Field, Problem } from './parts';
 
-export function MoveForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger; draft: Partial<Entry>; onSave: (entry: Entry) => void; onDelete?: () => void }) {
+type Props = { ledger: Ledger; draft: Partial<Entry>; onSave: (entry: Entry) => void; onDelete?: () => void };
+
+export function MoveForm(props: Props) {
+  const { ledger, draft } = props;
+  const [between, setBetween] = useState<'pots' | 'banks'>(draft.kind === 'transfer' ? 'banks' : 'pots');
+  // A saved move keeps its type, and paying back is always between the pots.
+  const choose = ledger.settings.banks.length > 0 && draft.id === undefined && !draft.loan;
+  return (
+    <div className="stack">
+      {choose && (
+        <Choice
+          label="Move between"
+          options={[
+            { value: 'pots', label: 'Pots' },
+            { value: 'banks', label: 'Banks' },
+          ]}
+          value={between}
+          onChange={setBetween}
+        />
+      )}
+      {between === 'pots' ? <PotMove {...props} /> : <BankMove {...props} />}
+    </div>
+  );
+}
+
+function BankMove({ ledger, draft, onSave, onDelete }: Props) {
+  const banks = bankOptions(ledger.settings);
+  const [from, setFrom] = useState(draft.bank ?? MAIN);
+  const [to, setTo] = useState<string | null>(draft.toBank ?? (banks.length === 2 ? banks[1]!.value : null));
+  const [amount, setAmount] = useState(amountText(draft.transfer ?? 0));
+  const [note, setNote] = useState(draft.note ?? '');
+  const [date, setDate] = useState(draft.date ?? localDate());
+  const [problem, setProblem] = useState('');
+
+  function changeFrom(next: string) {
+    setFrom(next);
+    if (next === to) setTo(banks.length === 2 ? from : null);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const size = parseAmount(amount);
+    if (!size) return setProblem('Type an amount above 0, like 2,500.');
+    if (to === null) return setProblem('Choose the bank it went to.');
+    if (!validDate(date) || date > localDate()) return setProblem('Choose a date that is today or earlier.');
+    const entry = transferEntry({ id: draft.id, createdAt: draft.createdAt, from, to, amount: size, date, note });
+    if (confirmOverdraw(ledger, [entry])) onSave(entry);
+  }
+
+  return (
+    <form onSubmit={submit} className="stack">
+      <p className="hint">The money stays in {potName(ledger.settings, 'mine')} and only changes banks. It doesn&apos;t count as spending.</p>
+      <AmountField label="Amount" value={amount} onChange={setAmount} />
+      <Choice label="From" options={banks} value={from} onChange={changeFrom} />
+      <Choice label="To" options={banks.filter((bank) => bank.value !== from)} value={to} onChange={setTo} />
+      <Field label="Note">{(id) => <input id={id} maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+      <DateField value={date} onChange={setDate} />
+      <Problem>{problem}</Problem>
+      <button className="primary">Save</button>
+      {onDelete && (
+        <button type="button" className="danger" onClick={onDelete}>
+          Delete
+        </button>
+      )}
+    </form>
+  );
+}
+
+function PotMove({ ledger, draft, onSave, onDelete }: Props) {
   const { settings } = ledger;
   const [from, setFrom] = useState<Pot>((draft.mine ?? 0) > 0 ? 'other' : 'mine');
   const [amount, setAmount] = useState(amountText(Math.abs(draft.mine ?? 0)));

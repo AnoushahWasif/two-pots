@@ -4,9 +4,12 @@ import type { Change } from '../data/changes';
 import { readConnectLink } from '../data/connection';
 import type { Store, SyncStatus } from '../data/store';
 import {
+  allBanks,
   balances,
+  bankBalance,
   CATEGORIES,
   filterEntries,
+  MAIN,
   newestFirst,
   otherPot,
   owed,
@@ -26,7 +29,7 @@ import { EntryList } from './EntryList';
 import { Icon, PotArt } from './art';
 import { copiedMessages, MessageCard, PasteForm } from './Messages';
 import { MoveForm } from './MoveForm';
-import { AmountField, Choice, Field, potOptions, Problem } from './parts';
+import { AmountField, bankOptions, Choice, Field, potOptions, Problem } from './parts';
 import { PlanForm, PlanPage, PlanRow } from './Plans';
 import { ConnectForm, SettingsView } from './Settings';
 import { Summary } from './Summary';
@@ -57,7 +60,7 @@ const TITLES: Record<View['name'], string> = {
   match: 'Match with bank',
   paste: 'Paste messages',
   entry: 'Entry',
-  move: 'Move between pots',
+  move: 'Move money',
   plan: 'Plan',
   editPlan: 'Plan',
 };
@@ -185,7 +188,7 @@ export function App({ store, shared }: { store: Store; shared: string }) {
     if (window.confirm(question) && commit([{ op: 'delete', table, id }])) window.history.go(table === 'plans' ? -2 : -1);
   };
   const openEntry = (entry: Entry) =>
-    entry.kind === 'move' ? open({ name: 'move', draft: entry }) : open({ name: 'entry', draft: { ...entry, kind: entry.kind } });
+    entry.kind === 'move' || entry.kind === 'transfer' ? open({ name: 'move', draft: entry }) : open({ name: 'entry', draft: { ...entry, kind: entry.kind } });
 
   const messages = [...pasted, ...data.messages];
   function handleMessage(message: Message, entry: Entry | null) {
@@ -388,10 +391,19 @@ function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; 
     <div className="home">
       <section aria-label="Pots" className="hero">
         <div className="total">
-          <span>In the bank</span>
+          <span>{settings.banks.length > 0 ? 'In all your banks' : 'In the bank'}</span>
           <strong>
             <Rupees paisa={totals.total} />
           </strong>
+          {settings.banks.length > 0 && (
+            <ul className="banks" aria-label="Banks">
+              {allBanks(settings).map((bank) => (
+                <li key={bank.id}>
+                  {bank.name} <b>{rupees(bankBalance(entries, bank.id))}</b>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <div className="pots">
           {POTS.map((pot) => {
@@ -506,13 +518,15 @@ function History({ ledger, openEntry }: { ledger: Ledger; openEntry: (entry: Ent
 
 function Match({ ledger, open }: { ledger: Ledger; open: (view: View) => void }) {
   const [text, setText] = useState('');
-  const total = balances(ledger.entries).total;
-  const bank = parseAmount(text);
-  const gap = bank === null ? null : bank - total;
+  const [bank, setBank] = useState(MAIN);
+  const total = bankBalance(ledger.entries, bank);
+  const shown = parseAmount(text);
+  const gap = shown === null ? null : shown - total;
   return (
     <div className="stack">
+      {ledger.settings.banks.length > 0 && <Choice label="Which bank?" options={bankOptions(ledger.settings)} value={bank} onChange={setBank} />}
       <AmountField label="Balance your bank shows" value={text} onChange={setText} />
-      <p>Your pots add up to {rupees(total)}.</p>
+      <p>{ledger.settings.banks.length > 0 ? `This app has ${rupees(total)} there.` : `Your pots add up to ${rupees(total)}.`}</p>
       <div role="status">
         {gap === 0 && <p className="notice">They match.</p>}
         {gap !== null && gap !== 0 && (
@@ -523,7 +537,7 @@ function Match({ ledger, open }: { ledger: Ledger; open: (view: View) => void })
             <button
               type="button"
               className="primary"
-              onClick={() => open({ name: 'entry', draft: gap < 0 ? { kind: 'out', mine: gap, category: 'Bank charges' } : { kind: 'in', mine: gap } })}
+              onClick={() => open({ name: 'entry', draft: gap < 0 ? { kind: 'out', mine: gap, category: 'Bank charges', bank } : { kind: 'in', mine: gap, bank } })}
             >
               Add {rupees(Math.abs(gap))}
             </button>

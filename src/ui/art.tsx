@@ -62,10 +62,10 @@ export function Icon({ name }: { name: IconName }) {
 
 /** Coloured by the pot the money touched, or both. */
 export function EntryIcon({ entry }: { entry: Entry }) {
-  const pot = entry.mine !== 0 && entry.other !== 0 ? 'both' : entry.mine !== 0 ? 'mine' : 'other';
+  const pot = entry.kind === 'transfer' ? 'mine' : entry.mine !== 0 && entry.other !== 0 ? 'both' : entry.mine !== 0 ? 'mine' : 'other';
   return (
     <span className={`badge ${pot}`}>
-      <Icon name={entry.kind} />
+      <Icon name={entry.kind === 'transfer' ? 'move' : entry.kind} />
     </span>
   );
 }
