@@ -7,6 +7,7 @@ import { suggestEntries, type Suggestion } from '../domain/suggest';
 import { AmountField, amountText, Choice, DateField, Field, potOptions, Problem } from './parts';
 
 type Where = Pot | 'both';
+const CHARGES: (typeof CATEGORIES)[number] = 'Bank charges';
 
 /** Asks before a pot goes below zero. The bank allowed the payment, so it can still be recorded. */
 export function confirmOverdraw(ledger: Ledger, next: Entry[]): boolean {
@@ -42,6 +43,9 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   const suggestions = isNew
     ? suggestEntries(earlier, kind, note).filter((item) => item.note !== note || item.pot !== where)
     : [];
+
+  // Until one has been saved and shows up in the suggestions by itself.
+  const offerCharge = isNew && kind === 'out' && !draft.planId && !note.trim() && !suggestions.some((item) => item.category === CHARGES);
 
   function fill(item: Suggestion) {
     setNote(item.note);
@@ -90,7 +94,7 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
       <Field label={kind === 'out' ? 'What was it for?' : 'Where is it from?'}>
         {(id) => <input id={id} maxLength={200} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />}
       </Field>
-      {suggestions.length > 0 && (
+      {(suggestions.length > 0 || offerCharge) && (
         <div className="quick" role="group" aria-label="Fill in from before">
           {suggestions.map((item) => (
             <button key={`${item.pot} ${item.note}`} type="button" className={item.pot} onClick={() => fill(item)}>
@@ -100,6 +104,18 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
               </span>
             </button>
           ))}
+          {offerCharge && (
+            <button
+              type="button"
+              onClick={() => {
+                setNote('Bank charge');
+                setCategory(CHARGES);
+              }}
+            >
+              <strong>Bank charge</strong>
+              <span>SMS alerts, card or transfer fees</span>
+            </button>
+          )}
         </div>
       )}
       <Choice<Where>

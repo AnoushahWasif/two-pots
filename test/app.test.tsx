@@ -186,6 +186,21 @@ describe('app', () => {
     expect(screen.getByText(/Rs 600 free/)).toBeInTheDocument();
   });
 
+  it('fills in a bank charge with one tap, until one has been saved', async () => {
+    seed(opening(500000, 0));
+    start();
+    await user.click(button('Money out'));
+    await user.click(button(/Bank charge/));
+    expect(screen.getByLabelText('Category')).toHaveValue('Bank charges');
+    await user.type(screen.getByLabelText('Amount'), '20');
+    await user.click(screen.getByLabelText('Mine'));
+    await user.click(button('Save'));
+    await user.click(await screen.findByRole('button', { name: 'Money out' }));
+    const group = within(screen.getByRole('group', { name: 'Fill in from before' }));
+    expect(group.getAllByRole('button')).toHaveLength(1);
+    expect(group.getByRole('button')).toHaveTextContent('Bank chargeMine, Rs 20');
+  });
+
   const plan = { id: 'mehndi', pot: 'other' as const, name: 'Mehndi', budget: 10000000, done: false, createdAt: 1 };
   const openPlan = async (name: RegExp) => {
     await user.click(within(screen.getByRole('navigation')).getByText('Plans'));
