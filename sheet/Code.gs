@@ -8,8 +8,9 @@
 const TABLES = {
   entries: {
     tab: 'Entries',
-    headers: ['Date', 'Type', 'Mine (Rs)', 'Other pot (Rs)', 'Note', 'Category', 'Borrowed', 'Plan ID', 'Created', 'ID'],
-    fields: ['date', 'kind', 'mine', 'other', 'note', 'category', 'loan', 'planId', 'createdAt', 'id'],
+    headers: ['Date', 'Type', 'Mine (Rs)', 'Other pot (Rs)', 'Note', 'Category', 'Borrowed', 'Plan ID', 'Created', 'ID', 'Bank', 'To bank', 'Between banks (Rs)'],
+    // New fields go last, so rows saved by an older script still line up.
+    fields: ['date', 'kind', 'mine', 'other', 'note', 'category', 'loan', 'planId', 'createdAt', 'id', 'bank', 'toBank', 'transfer'],
   },
   plans: {
     tab: 'Plans',
@@ -23,7 +24,9 @@ const TABLES = {
   },
   settings: { tab: 'Settings', headers: ['Name', 'Value', 'ID'], fields: ['name', 'value', 'id'] },
 };
-const MONEY = ['mine', 'other', 'budget'];
+// The app asks for this before it uses a column an older script would drop.
+const VERSION = 2;
+const MONEY = ['mine', 'other', 'budget', 'transfer'];
 const FLAGS = ['loan', 'done'];
 const NUMBERS = ['createdAt', 'receivedAt'];
 
@@ -141,6 +144,7 @@ function sync(request) {
   return {
     ok: true,
     data: {
+      version: VERSION,
       entries: data.entries,
       plans: data.plans,
       settings: data.settings,
@@ -192,6 +196,10 @@ function writeTable(name, rows) {
   const table = TABLES[name];
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(table.tab);
   const before = sheet.getLastRow() - 1;
+  // Names any column added since the tab was made.
+  const top = sheet.getRange(1, 1, 1, table.headers.length);
+  const names = top.getValues()[0];
+  if (names.includes('')) top.setValues([names.map((name, i) => name || table.headers[i])]).setFontWeight('bold');
   if (rows.length > 0) {
     const missing = rows.length + 1 - sheet.getMaxRows();
     if (missing > 0) sheet.insertRowsAfter(sheet.getMaxRows(), missing);

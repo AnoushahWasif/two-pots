@@ -1,3 +1,4 @@
+import type { Settings } from './ledger';
 import { localDate, monthNumber, realDate } from './dates';
 import { parseAmount } from './money';
 
@@ -107,4 +108,21 @@ export function readMessages(text: string, today = localDate()): BankMessage[] {
     .map((part) => part.trim())
     .filter(Boolean)
     .map((part) => readMessage(part, today));
+}
+
+/**
+ * The bank named first in a message. A transfer names the other person's bank too, but later.
+ * Only a guess, so it's always shown. A message that names none is the main bank's.
+ */
+export function guessBank(text: string, settings: Settings): string {
+  const words = [
+    { id: '', names: [settings.bankName, 'BAHL', 'AL Habib'] },
+    ...settings.banks.map(({ id, name }) => ({ id, names: [name] })),
+  ];
+  const plain = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const message = ` ${plain(text)} `;
+  const found = words.flatMap(({ id, names }) =>
+    names.map((name) => ({ id, at: plain(name) ? message.indexOf(` ${plain(name)} `) : -1 })).filter(({ at }) => at >= 0),
+  );
+  return found.sort((a, b) => a.at - b.at)[0]?.id ?? '';
 }

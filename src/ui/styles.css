@@ -96,6 +96,7 @@ label, legend { font-weight: 600; font-size: 0.95rem; }
 .empty { color: var(--soft); padding: 12px 0; }
 .notice { background: var(--notice); border-radius: 14px; padding: 12px 14px; }
 .problem { color: var(--bad); border: 1px solid currentColor; border-radius: 14px; padding: 10px 14px; }
+.notice ol { padding-left: 20px; }
 .problem ul { padding-left: 18px; }
 .sync:is([data-status='offline'], [data-status='blocked'], [data-status='failed'], [data-status='wrong-key']) { color: var(--bad); }
 blockquote { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--soft); }
@@ -111,6 +112,8 @@ blockquote { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--soft);
 .total span { color: var(--band-soft); }
 .total strong { display: block; font: 500 clamp(2.9rem, 14vw, 4.6rem)/1.05 var(--display); font-variant-numeric: lining-nums; white-space: nowrap; }
 .total small, .pot small { font: 500 0.42em/1 Hanken, sans-serif; color: var(--band-soft); }
+.banks { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; list-style: none; color: var(--band-soft); }
+.banks b { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pots { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 22px; }
 .pot { display: grid; gap: 12px; align-content: start; min-width: 0; overflow-wrap: anywhere; }
 .pot h2 { margin: 0; font: 600 1rem/1.3 Hanken, sans-serif; }
@@ -146,7 +149,7 @@ button.save small { display: block; font-size: 0.8rem; font-weight: 400; }
 .badge { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; }
 .badge.mine { background: var(--mine-tint); color: var(--mine); }
 .badge.other { background: var(--other-tint); color: var(--other); }
-.badge.both { background: linear-gradient(90deg, var(--mine-tint) 50%, var(--other-tint) 50%); }
+.badge.both { background: linear-gradient(90deg, var(--mine-tint) 50%, var(--other-tint) 50%); grid-template-columns: none; place-items: center; }
 .money { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .money.in { color: var(--mine); }
 .plan { display: grid; gap: 10px; justify-items: stretch; text-align: left; font-weight: 400; }

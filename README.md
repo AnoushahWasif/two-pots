@@ -11,6 +11,7 @@ My bank account holds my money and money I look after for family, and the bank o
 ## Features
 
 - Two pots that always add up to the bank balance
+- Other banks and wallets: each has its own balance, and moving money between them isn't counted as spending
 - Money in (to one pot or split), money out, and moves between pots
 - Monthly summary per pot, which can be shared as text without the other pot's amounts
 - One-tap fill for things entered before
@@ -62,12 +63,13 @@ test/         tests, with a fake sheet that runs the real script
 
 ## Results
 
-116 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+144 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 
 - Every connected device can see and change everything. There are no separate users.
 - Play Protect blocks the SMS version of the Android app when it's downloaded, so most phones will use the plain one.
+- Only the main bank can hold both pots. Money in other banks is all the first pot's.
 - It can't see the bank account. It knows what messages and I tell it.
 - The message reader has only been checked against one real message, for money coming in.
 - If the same entry is edited on two offline devices, the last one to sync wins.

@@ -1,9 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readBackup, writeBackup } from '../src/domain/backup';
-import { readMessage, readMessages } from '../src/domain/bankMessage';
+import { guessBank, readMessage, readMessages } from '../src/domain/bankMessage';
 import { addMonths, formatMonth, localDate, realDate, validDate } from '../src/domain/dates';
-import { balances, DEFAULT_SETTINGS, EntrySchema, filterEntries, findDuplicate, overdrawnBy, owed, planSpent, setAside, type Plan } from '../src/domain/ledger';
+import {
+  balances,
+  bankBalance,
+  DEFAULT_SETTINGS,
+  EntrySchema,
+  filterEntries,
+  findDuplicate,
+  newBankId,
+  overdrawnBy,
+  owed,
+  planSpent,
+  setAside,
+  type Entry,
+  type Plan,
+} from '../src/domain/ledger';
 import { parseAmount, rupees } from '../src/domain/money';
 import { suggestEntries } from '../src/domain/suggest';
 import { monthText, potMonth } from '../src/domain/summary';
@@ -87,16 +101,16 @@ describe('ledger', () => {
   it('warns only about pots this change pushes below zero', () => {
     const spend = makeEntry({ mine: -900 });
     const entries = [opening(1000, -5), spend];
-    expect(overdrawnBy(entries, [makeEntry({ mine: -101 })])).toEqual([{ pot: 'mine', balance: -1 }]);
+    expect(overdrawnBy(entries, [makeEntry({ mine: -101 })])).toEqual([{ pot: 'mine', bank: '', balance: -1 }]);
     expect(overdrawnBy(entries, [makeEntry({ mine: -100 })])).toEqual([]);
     expect(overdrawnBy(entries, [{ ...spend, mine: -1000 }])).toEqual([]);
   });
 
   it('finds a payment that is already saved', () => {
-    const entries = [makeEntry({ mine: -500, date: '2026-12-20' })];
-    expect(findDuplicate(entries, { kind: 'out', amount: 500, date: '2026-12-20' })).toBe(entries[0]);
-    expect(findDuplicate(entries, { kind: 'in', amount: 500, date: '2026-12-20' })).toBeNull();
-    expect(findDuplicate(entries, { kind: 'out', amount: 500, date: '2026-12-21' })).toBeNull();
+    const entries = [makeEntry({ mine: -500, date: '2026-12-20', bank: '' })];
+    expect(findDuplicate(entries, { kind: 'out', amount: 500, date: '2026-12-20', bank: '' })).toBe(entries[0]);
+    expect(findDuplicate(entries, { kind: 'in', amount: 500, date: '2026-12-20', bank: '' })).toBeNull();
+    expect(findDuplicate(entries, { kind: 'out', amount: 500, date: '2026-12-21', bank: '' })).toBeNull();
   });
 
   it('filters history, newest first', () => {
@@ -215,6 +229,71 @@ describe('bank messages', () => {
   });
 });
 
+describe('other banks', () => {
+  const settings = { ...DEFAULT_SETTINGS, banks: [{ id: 'meezan', name: 'Meezan' }, { id: 'jazzcash', name: 'JazzCash' }] };
+  const start = [opening(1000, 5000), makeEntry({ kind: 'opening', mine: 300, bank: 'meezan' })];
+  const transfer = (values: Partial<Entry> = {}) => makeEntry({ kind: 'transfer', bank: '', toBank: 'meezan', transfer: 400, ...values });
+
+  it('moves money between banks without changing the pots or the month', () => {
+    const entries = [...start, transfer()];
+    expect(balances(entries)).toEqual(balances(start));
+    expect([bankBalance(entries, ''), bankBalance(entries, 'meezan')]).toEqual([5600, 700]);
+    expect(bankBalance(entries, '') + bankBalance(entries, 'meezan')).toBe(balances(entries).total);
+  });
+
+  it("warns when a transfer would use the second pot's money", () => {
+    expect(overdrawnBy(start, [transfer({ transfer: 1000 })])).toEqual([]);
+    expect(overdrawnBy(start, [transfer({ transfer: 1001 })])).toEqual([{ pot: 'mine', bank: '', balance: -1 }]);
+    expect(overdrawnBy(start, [makeEntry({ mine: -301, bank: 'meezan' })])).toEqual([{ pot: 'mine', bank: 'meezan', balance: -1 }]);
+  });
+
+  it.each([
+    ['the second pot in another bank', { other: -5, bank: 'meezan' }],
+    ['a pot move in another bank', { kind: 'move', mine: 5, other: -5, bank: 'meezan' }],
+    ['a transfer to the same bank', { kind: 'transfer', transfer: 5 }],
+    ['a transfer of nothing', { kind: 'transfer', toBank: 'meezan' }],
+    ['a transfer that changes a pot', { kind: 'transfer', toBank: 'meezan', transfer: 5, mine: 5 }],
+    ['a negative transfer', { kind: 'transfer', toBank: 'meezan', transfer: -5 }],
+    ['spending that also goes to a bank', { mine: -5, toBank: 'meezan' }],
+  ] as [string, Partial<Entry>][])('refuses %s', (_name, values) => expect(EntrySchema.safeParse(makeEntry(values)).success).toBe(false));
+
+  it('knows either message about a saved transfer, and keeps banks apart', () => {
+    const entries = [transfer(), makeEntry({ mine: -50, bank: 'meezan' })];
+    const find = (kind: 'in' | 'out', amount: number, bank: string) => findDuplicate(entries, { kind, amount, date: '2026-12-20', bank });
+    expect([find('out', 400, ''), find('in', 400, 'meezan'), find('out', 50, 'meezan')]).toEqual([entries[0], entries[0], entries[1]]);
+    expect([find('in', 400, ''), find('out', 400, 'meezan'), find('out', 50, '')]).toEqual([null, null, null]);
+  });
+
+  it.each([
+    ['PKR 500 sent from your Meezan Bank account to Sara Example at Bank AL Habib', 'meezan'],
+    ['Dear customer, BAHL a/c 0000 sent PKR 500 to MEEZAN', ''],
+    ['JazzCash: you received Rs 500', 'jazzcash'],
+    ['Your card was used for PKR 500', ''],
+    ['PKR 500 paid at MeezanMart', ''],
+  ])('guesses the bank of "%s"', (text, bank) => expect(guessBank(text, settings)).toBe(bank));
+
+  it('gives every bank its own id, whatever it is called', () => {
+    expect(newBankId('Meezan Bank', [])).toBe('meezan-bank');
+    expect(newBankId('Meezan!', settings.banks)).toBe('meezan-2');
+    expect(newBankId('میزان', [])).toBe('bank');
+  });
+
+  it('suggests what was paid from each bank separately', () => {
+    const found = suggestEntries([makeEntry({ mine: -5, note: 'Tea' }), makeEntry({ mine: -9, note: 'Tea', bank: 'meezan' })], 'out', '');
+    expect(found.map((item) => [item.bank, item.amount]).sort()).toEqual([['', 5], ['meezan', 9]]);
+  });
+
+  it('restores a backup made before there were banks, and one with them', () => {
+    const old = JSON.parse(writeBackup({ settings: DEFAULT_SETTINGS, plans: [], entries: [start[0]!] }));
+    const added = ['bank', 'toBank', 'transfer'];
+    old.entries = old.entries.map((entry: Entry) => Object.fromEntries(Object.entries(entry).filter(([field]) => !added.includes(field))));
+    old.settings = { mineName: 'Mine', otherName: "Amma's" };
+    expect(readBackup(JSON.stringify(old))).toEqual({ settings: DEFAULT_SETTINGS, plans: [], entries: [start[0]] });
+    const now = { settings, plans: [], entries: [...start, transfer()] };
+    expect(readBackup(writeBackup(now))).toEqual(now);
+  });
+});
+
 describe('backup', () => {
   const plan: Plan = { id: 'fee', pot: 'mine', name: 'Fee', budget: 1000, done: false, createdAt: 1 };
   const ledger = { settings: DEFAULT_SETTINGS, plans: [plan], entries: [opening(1000, 0), makeEntry({ mine: -5, planId: 'fee' })] };
@@ -230,6 +309,7 @@ describe('backup', () => {
     ['a changed amount', altered((data) => (data.entries[1].mine = 5))],
     ['a repeated entry', altered((data) => data.entries.push(data.entries[0]))],
     ['a missing plan', altered((data) => (data.plans = []))],
+    ['a bank that is not in it', altered((data) => (data.entries[1].bank = 'meezan'))],
     ['a plan on the wrong pot', altered((data) => (data.plans[0].pot = 'other'))],
   ])('refuses %s', (_name, text) => expect(() => readBackup(text)).toThrow());
 });

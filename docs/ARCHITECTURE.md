@@ -4,6 +4,8 @@
 
 One bank account holds two people's money. The bank shows one balance; this app keeps track of whose it is. The rule everything follows: **pot one + pot two = the bank balance**.
 
+Other banks can be added next to it, for the first pot's money only. Then both pots add up to all the banks together.
+
 A household: a few phones and a laptop, all trusted with both pots.
 
 ## Parts
@@ -41,6 +43,8 @@ Offline, step 2 waits. Each batch has an id and the script remembers the last 20
 
 - **Google Sheet as the database.** The owner can read, fix and export the data without the app, and it's free. It would be the wrong choice for more than one person or many thousands of rows.
 - **An entry stores what it did to each pot** (`mine`, `other`), not a type with special cases. Balances are plain sums, and a move that doesn't add up to zero is refused.
+- **The bank is a separate fact from the pot.** An entry names its bank, and the main one is an empty name, so everything saved before there were other banks still reads correctly. Moving money between banks is its own kind of entry: it leaves both pots alone, so it never shows up as spending. Overdraw warnings are per bank, because money in another bank can't cover the second pot being spent from the main one.
+- **The script says which version it is.** Google doesn't update a pasted script, and an old one would silently drop which bank an entry belongs to. The app won't add a bank until the sheet answers with version 2.
 - **Whole paisa in the app, rupees in the sheet.** Integers don't drift.
 - **The Android app is a shell around the web app** (a Trusted Web Activity). Web changes reach it without a new APK, and it shares Chrome's connection to the sheet. It holds no keys.
 - **Two versions of the Android app.** A web page can't read SMS, so one version does. Play Protect blocks downloaded apps that ask for SMS, so the main one doesn't ask. Same id and key: either installs over the other.

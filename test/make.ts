@@ -12,6 +12,9 @@ export const makeEntry = (values: Partial<Entry> = {}): Entry => ({
   planId: null,
   loan: false,
   createdAt: count,
+  bank: '',
+  toBank: '',
+  transfer: 0,
   ...values,
 });
 export const opening = (mine: number, other: number) => makeEntry({ kind: 'opening', mine, other });

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { EntrySchema, PlanSchema, SettingsSchema, type Ledger } from './ledger';
+import { allBanks, EntrySchema, PlanSchema, SettingsSchema, type Ledger } from './ledger';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -35,7 +35,9 @@ export function readBackup(text: string): Ledger {
   if (new Set(entries.map((entry) => entry.id)).size !== entries.length || planPots.size !== plans.length) {
     throw new BackupError('This backup has the same item twice.');
   }
+  const banks = new Set(allBanks(settings).map((bank) => bank.id));
   for (const entry of entries) {
+    if (!banks.has(entry.bank) || !banks.has(entry.toBank)) throw new BackupError("This backup has money in a bank that isn't in it.");
     if (!entry.planId) continue;
     const pot = planPots.get(entry.planId);
     if (!pot || entry[pot] === 0) throw new BackupError("This backup has spending on a plan that isn't in it.");

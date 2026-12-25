@@ -17,10 +17,14 @@ export function demoStorage(): Storage {
     planId: null,
     loan: false,
     createdAt: id,
+    bank: '',
+    toBank: '',
+    transfer: 0,
     ...values,
   });
   const saved = {
-    settings: settingRows({ mineName: 'Mine', otherName: "Amma's" }),
+    version: 2,
+    settings: settingRows({ mineName: 'Mine', otherName: "Amma's", bankName: 'BAHL', banks: [{ id: 'meezan', name: 'Meezan' }] }),
     plans: [
       { id: 'plan-fee', pot: 'mine', name: 'Application fee', budget: 25_000_00, done: false, createdAt: 1 },
       { id: 'plan-mehndi', pot: 'other', name: 'Mehndi function', budget: 120_000_00, done: false, createdAt: 2 },
@@ -31,6 +35,9 @@ export function demoStorage(): Storage {
       entry(3, 9, { mine: -14_200_00, note: 'University application', category: 'Applications', planId: 'plan-fee' }),
       entry(4, 5, { kind: 'move', mine: 5_000_00, other: -5_000_00, note: 'Until payday', loan: true }),
       entry(5, 2, { other: -18_750_00, note: 'Fabric and lace', category: 'Shopping', planId: 'plan-mehndi' }),
+      entry(7, 20, { kind: 'opening', mine: 18_000_00, note: 'Opening balance, Meezan', bank: 'meezan' }),
+      entry(8, 3, { mine: -1_650_00, note: 'Groceries', category: 'Food', bank: 'meezan' }),
+      entry(9, 2, { kind: 'transfer', bank: '', toBank: 'meezan', transfer: 10_000_00 }),
       entry(6, 1, { kind: 'in', mine: 35_000_00, note: 'Freelance payment', category: 'Other' }),
     ],
     messages: [
@@ -39,7 +46,7 @@ export function demoStorage(): Storage {
         receivedAt: now,
         from: 'Bank',
         status: 'new',
-        text: `Your debit card was used for PKR 2,450.00 at Bakery on ${day(0)}. Available balance PKR 254,600.00`,
+        text: `Your debit card was used for PKR 2,450.00 at Bakery on ${day(0)}. Available balance PKR 244,600.00`,
       },
     ],
   };
