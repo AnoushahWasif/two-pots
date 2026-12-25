@@ -204,6 +204,15 @@ describe('bank messages', () => {
   it('splits messages on empty lines', () => {
     expect(readMessages('PKR 1 debited\r\n\r\nPKR 2 credited\nline two\n\n\n', today).map((m) => m.amount)).toEqual([100, 200]);
   });
+  it('reads a transfer out and a card payment', () => {
+    expect(readMessage('Your Bank AL Habib A/C 0000 has been debited with Rs. 4,000 on 10/12/2026 for IBFT to Sara Example. Balance Rs. 21,300', today)).toMatchObject({ direction: 'out', amount: 400000, date: '2026-12-10', party: 'Sara Example', balance: 2130000, category: '' });
+    expect(readMessage('PKR 1,250 spent on your Debit Card 0000 at CITY BAKERY on 11/12/26', today)).toMatchObject({ direction: 'out', amount: 125000, date: '2026-12-11', party: 'City Bakery' });
+  });
+  it("names the bank's own charge, but not a fee paid to someone", () => {
+    expect(readMessage('Your A/C 0000 has been debited with Rs. 175 on 01/12/2026 for SMS Alert Charges. Balance Rs. 21,300', today)).toMatchObject({ party: 'SMS Alert Charges', category: 'Bank charges', amount: 17500 });
+    expect(readMessage('Rs. 9,000 debited for school fee to CITY SCHOOL on 01/12/2026', today)).toMatchObject({ party: 'City School', category: '' });
+    expect(readMessage('Rs. 500 credited to your account as refund of card fee', today)).toMatchObject({ direction: 'in', category: '' });
+  });
 });
 
 describe('backup', () => {

@@ -24,6 +24,7 @@ const CODE = /\b(OTP|one[- ]time|verification code)\b/i;
 const MOVED = /\b(debited|credited|withdrawn|received|deposited)\b/i;
 
 const CASH = /\b(ATM|cash withdrawal)\b/i;
+const CHARGE = /\b(?:for|as|of)\s+((?:[A-Za-z-]+\s+){0,4}(?:charges?|fee))\b/i;
 // Follows "from", "to" or "at" but is the owner's own account, a time or a number.
 const NOT_A_NAME = /^(your|my|the|a\/c|ac|acc|account|card|\W|\d)/i;
 
@@ -83,11 +84,14 @@ export function readMessage(text: string, today = localDate()): BankMessage {
 
   const direction = out === into ? null : out ? 'out' : 'in';
   const cash = direction === 'out' && CASH.test(text);
+  const party = cash ? 'Cash withdrawal' : findParty(text, direction);
+  // Only when nobody was paid: a school fee sent to someone isn't the bank's charge.
+  const charge = direction === 'out' && !party && amounts.length === 1 ? CHARGE.exec(text) : null;
   return {
     text,
     direction,
-    party: cash ? 'Cash withdrawal' : findParty(text, direction),
-    category: cash ? 'Cash' : '',
+    party: charge ? tidyName(charge[1]!) : party,
+    category: cash ? 'Cash' : charge ? 'Bank charges' : '',
     amount: amounts[0] ?? null,
     date: findDate(text, today),
     balance,
