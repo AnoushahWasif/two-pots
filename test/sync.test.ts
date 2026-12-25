@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { demoStorage } from '../src/data/demo';
-import { putSettings, readServerData, settingRows } from '../src/data/changes';
+import { bankRow, putSettings, readServerData, settingRows } from '../src/data/changes';
 import { checkConnection, connectLink, readConnectLink } from '../src/data/connection';
 import { readPhoneMessages } from '../src/data/phoneMessages';
 import { Store } from '../src/data/store';
@@ -85,11 +85,33 @@ describe('sheet script', () => {
   });
 
   it('replaces everything on restore and saves names', () => {
-    sheet.sync([{ id: 'b1', changes: [put(makeEntry({ mine: -1 })), ...putSettings({ mineName: 'Me', otherName: 'Home' })] }]);
-    expect(readServerData(sheet.sync().data).settings).toEqual({ mineName: 'Me', otherName: 'Home' });
+    sheet.sync([{ id: 'b1', changes: [put(makeEntry({ mine: -1 })), ...putSettings({ mineName: 'Me', otherName: 'Home', bankName: 'BAHL', banks: [] })] }]);
+    expect(readServerData(sheet.sync().data).settings).toEqual({ mineName: 'Me', otherName: 'Home', bankName: 'BAHL', banks: [] });
     const kept = opening(100, 200);
-    sheet.sync([{ id: 'b2', changes: [{ op: 'replace', data: { entries: [kept], plans: [], settings: settingRows({ mineName: 'A', otherName: 'B' }) } }] }]);
+    sheet.sync([{ id: 'b2', changes: [{ op: 'replace', data: { entries: [kept], plans: [], settings: settingRows({ mineName: 'A', otherName: 'B', bankName: 'BAHL', banks: [] }) } }] }]);
     expect(readServerData(sheet.sync().data)).toMatchObject({ entries: [kept], settings: { mineName: 'A' } });
+  });
+
+  it('adds the bank columns to a sheet made before them, and keeps its rows', () => {
+    const tab = sheet.tab('Entries');
+    const old = ['2026-12-20', 'opening', 10, 20, '', '', '', '', 5, 'old-1'];
+    tab.rows = [['Date', 'Kind of thing', 'Mine (Rs)', 'Other pot (Rs)', 'Note', 'Category', 'Borrowed', 'Plan ID', 'Created', 'ID'], old];
+    expect(readServerData(sheet.sync().data).entries).toMatchObject([{ id: 'old-1', mine: 1000, other: 2000, bank: '', toBank: '', transfer: 0 }]);
+    const bank = { id: 'meezan', name: 'Meezan' };
+    const added = [makeEntry({ mine: -550, bank: 'meezan' }), makeEntry({ kind: 'transfer', toBank: 'meezan', transfer: 12345 })];
+    const reply = sheet.sync([{ id: 'b1', changes: [{ op: 'put', table: 'settings', row: bankRow(bank) }, ...added.map(put)] }]);
+    const data = readServerData(reply.data);
+    expect(data).toMatchObject({ version: 2, problems: [], settings: { banks: [bank] } });
+    expect(data.entries.slice(1)).toEqual(added);
+    // A heading she renamed stays, the new ones get names, and the sheet shows rupees.
+    expect(tab.rows[0]).toEqual(['Date', 'Kind of thing', ...tab.rows[0]!.slice(2, 10), 'Bank', 'To bank', 'Between banks (Rs)']);
+    expect(tab.rows[3]!.slice(10)).toEqual(['', 'meezan', 123.45]);
+  });
+
+  it('reports an entry whose bank was removed, and treats an answer without a version as the old script', () => {
+    const reply = sheet.sync([{ id: 'b1', changes: [put(makeEntry({ mine: -5, bank: 'gone', note: 'Tea' }))] }]);
+    expect(readServerData(reply.data)).toMatchObject({ entries: [], problems: ['Entries: 2026-12-20, Tea (No bank called gone)'] });
+    expect(readServerData({ entries: [], plans: [], settings: [], messages: [] }).version).toBe(1);
   });
 
   it('locks out old keys after they are changed', () => {
