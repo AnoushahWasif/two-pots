@@ -11,13 +11,16 @@ export const CATEGORIES = ['Applications', 'Functions', 'Food', 'Travel', 'Shopp
 
 const paisa = z.number().int().min(-MAX_PAISA).max(MAX_PAISA);
 const id = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
+/** The main bank is '', so everything saved before there were other banks belongs to it. */
+export const MAIN = '';
+const bankId = z.string().regex(/^[a-z0-9-]{0,30}$/, 'Not a bank');
 
 // An entry stores what it did to each pot. Every kind works the same way in the sums,
 // and one deposit split between both pots is one entry, like the one line in the bank statement.
 export const EntrySchema = z
   .object({
     id,
-    kind: z.enum(['opening', 'in', 'out', 'move']),
+    kind: z.enum(['opening', 'in', 'out', 'move', 'transfer']),
     mine: paisa,
     other: paisa,
     date: z.string().refine(validDate, 'Not a real date'),
@@ -27,11 +30,19 @@ export const EntrySchema = z
     /** Only for moves: borrowed between the pots, or paying that back. */
     loan: z.boolean(),
     createdAt: z.number().int().nonnegative(),
+    bank: bankId.default(MAIN),
+    /** Only for transfers, which change what each bank holds and leave both pots alone. */
+    toBank: bankId.default(MAIN),
+    transfer: paisa.nonnegative().default(0),
   })
   .superRefine((entry, context) => {
     const { kind, mine, other } = entry;
     const problem =
-      kind === 'move'
+      kind === 'transfer'
+        ? mine !== 0 || other !== 0 || entry.transfer === 0 || entry.bank === entry.toBank
+          ? 'A transfer moves an amount from one bank to another'
+          : null
+        : kind === 'move'
         ? mine + other !== 0 || mine === 0
           ? 'A move takes from one pot exactly what it gives the other'
           : null
@@ -43,6 +54,8 @@ export const EntrySchema = z
             ? 'Money in cannot be negative or zero'
             : null;
     if (problem) context.addIssue({ code: 'custom', message: problem });
+    if (kind !== 'transfer' && (entry.transfer !== 0 || entry.toBank !== MAIN)) context.addIssue({ code: 'custom', message: 'Only a transfer goes to another bank' });
+    if (entry.bank !== MAIN && (other !== 0 || kind === 'move')) context.addIssue({ code: 'custom', message: 'The second pot is only in the main bank' });
     if (entry.loan && kind !== 'move') context.addIssue({ code: 'custom', message: 'Only a move can be borrowed' });
     if (entry.planId && kind !== 'out') context.addIssue({ code: 'custom', message: 'Only money out can use a plan' });
   });
@@ -58,12 +71,19 @@ export const PlanSchema = z.object({
 });
 export type Plan = z.infer<typeof PlanSchema>;
 
+export const BankSchema = z.object({ id: bankId.min(1), name: z.string().trim().min(1).max(20) });
+export type Bank = z.infer<typeof BankSchema>;
+
 export const SettingsSchema = z.object({
   mineName: z.string().trim().min(1).max(20),
   otherName: z.string().trim().min(1).max(20),
+  /** The bank that holds both pots. */
+  bankName: z.string().trim().min(1).max(20).default('BAHL'),
+  /** Other banks. Their money is all the first pot's. */
+  banks: z.array(BankSchema).max(10).default([]),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
-export const DEFAULT_SETTINGS: Settings = { mineName: 'Mine', otherName: "Amma's" };
+export const DEFAULT_SETTINGS: Settings = { mineName: 'Mine', otherName: "Amma's", bankName: 'BAHL', banks: [] };
 
 /** A bank SMS the phone forwarded, waiting for a pot. */
 export const MessageSchema = z.object({ id, receivedAt: z.number(), from: z.string(), text: z.string(), status: z.string() });
@@ -82,6 +102,45 @@ export function balances(entries: readonly Entry[]): { mine: number; other: numb
   }
   return { mine, other, total: mine + other };
 }
+
+export const allBanks = (settings: Settings): Bank[] => [{ id: MAIN, name: settings.bankName }, ...settings.banks];
+export const bankName = (settings: Settings, bank: string) => allBanks(settings).find((one) => one.id === bank)?.name ?? bank;
+
+/** Letters and digits of the name, so the sheet stays readable. Never changes, even if the bank is renamed. */
+export function newBankId(name: string, banks: readonly Bank[]): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 25) || 'bank';
+  let next = base;
+  for (let i = 2; banks.some((bank) => bank.id === next); i++) next = `${base}-${i}`;
+  return next;
+}
+
+/** What one bank holds, whichever pot it belongs to. */
+export function bankBalance(entries: readonly Entry[], bank: string): number {
+  return entries.reduce(
+    (sum, entry) =>
+      sum + (entry.bank === bank ? entry.mine + entry.other - entry.transfer : 0) + (entry.toBank === bank ? entry.transfer : 0),
+    0,
+  );
+}
+
+type Transfer = { id?: string; createdAt?: number; from: string; to: string; amount: number; date: string; note: string };
+
+export const transferEntry = ({ id, createdAt, from, to, amount, date, note }: Transfer): Entry =>
+  EntrySchema.parse({
+    id: id ?? crypto.randomUUID(),
+    createdAt: createdAt ?? Date.now(),
+    kind: 'transfer',
+    mine: 0,
+    other: 0,
+    date,
+    note: note.trim(),
+    category: '',
+    planId: null,
+    loan: false,
+    bank: from,
+    toBank: to,
+    transfer: amount,
+  });
 
 /** Who owes whom from borrowed moves. Null when it's settled. */
 export function owed(entries: readonly Entry[]): { from: Pot; amount: number } | null {
@@ -116,19 +175,37 @@ export function setAside(pot: Pot, { plans, entries }: Pick<Ledger, 'plans' | 'e
     .reduce((sum, plan) => sum + Math.max(0, plan.budget - planSpent(plan, entries)), 0);
 }
 
-/** Pots that saving this entry would push below zero, or further below. `next` replaces an entry with the same id. */
-export function overdrawnBy(entries: readonly Entry[], next: readonly Entry[]): { pot: Pot; balance: number }[] {
+export type Overdrawn = { pot: Pot; bank: string; balance: number };
+
+/**
+ * Pots that saving this entry would push below zero, or further below. `next` replaces an entry with the same id.
+ * Checked in each bank: money in another bank can't cover the second pot being spent from the main one.
+ */
+export function overdrawnBy(entries: readonly Entry[], next: readonly Entry[]): Overdrawn[] {
   const ids = new Set(next.map((entry) => entry.id));
-  const before = balances(entries);
-  const after = balances([...entries.filter((entry) => !ids.has(entry.id)), ...next]);
-  return POTS.filter((pot) => after[pot] < 0 && after[pot] < before[pot]).map((pot) => ({ pot, balance: after[pot] }));
+  const all = [...entries.filter((entry) => !ids.has(entry.id)), ...next];
+  const places: { pot: Pot; bank: string }[] = [
+    ...[...new Set([MAIN, ...all.flatMap((entry) => [entry.bank, entry.toBank])])].map((bank) => ({ pot: 'mine' as const, bank })),
+    { pot: 'other', bank: MAIN },
+  ];
+  const inPlace = (rows: readonly Entry[], { pot, bank }: { pot: Pot; bank: string }) => {
+    const { other } = balances(rows);
+    return pot === 'other' ? other : bankBalance(rows, bank) - (bank === MAIN ? other : 0);
+  };
+  return places
+    .map((place) => ({ ...place, balance: inPlace(all, place) }))
+    .filter((place) => place.balance < 0 && place.balance < inPlace(entries, place));
 }
 
 /** An entry already saved with the same day, direction and amount: probably the same bank message. */
-export function findDuplicate(entries: readonly Entry[], next: { kind: 'in' | 'out'; amount: number; date: string }): Entry | null {
+export function findDuplicate(entries: readonly Entry[], next: { kind: 'in' | 'out'; amount: number; date: string; bank: string }): Entry | null {
   return (
     entries.find(
-      (entry) => entry.kind === next.kind && entry.date === next.date && Math.abs(entry.mine + entry.other) === next.amount,
+      (entry) =>
+        entry.date === next.date &&
+        (entry.kind === 'transfer'
+          ? entry.transfer === next.amount && (next.kind === 'out' ? entry.bank : entry.toBank) === next.bank
+          : entry.kind === next.kind && entry.bank === next.bank && Math.abs(entry.mine + entry.other) === next.amount),
     ) ?? null
   );
 }

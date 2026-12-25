@@ -23,7 +23,7 @@ export function potMonth(entries: readonly Entry[], pot: Pot, month: string): Po
     const entryMonth = entry.date.slice(0, 7);
     if (change === 0 || entryMonth > month) continue;
     if (entryMonth < month) result.start += change;
-    else if (entry.kind === 'move') result.moved += change;
+    else if (entry.kind === 'move' || entry.kind === 'transfer') result.moved += change;
     else if (entry.kind === 'out') {
       result.out -= change;
       const name = entry.category || 'No category';
