@@ -3,7 +3,6 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react
 import type { Change } from '../data/changes';
 import { readConnectLink } from '../data/connection';
 import type { Store, SyncStatus } from '../data/store';
-import { formatDate } from '../domain/dates';
 import {
   balances,
   CATEGORIES,
@@ -20,15 +19,15 @@ import {
   type Message,
   type Plan,
   type Pot,
-  type Settings,
 } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
 import { EntryForm, type EntryDraft } from './EntryForm';
-import { EntryIcon, Icon, PotArt } from './art';
+import { EntryList } from './EntryList';
+import { Icon, PotArt } from './art';
 import { copiedMessages, MessageCard, PasteForm } from './Messages';
 import { MoveForm } from './MoveForm';
 import { AmountField, Choice, Field, potOptions, Problem } from './parts';
-import { PlanForm, PlanRow } from './Plans';
+import { PlanForm, PlanPage, PlanRow } from './Plans';
 import { ConnectForm, SettingsView } from './Settings';
 import { Summary } from './Summary';
 
@@ -37,7 +36,8 @@ type View =
   | { name: 'paste'; text: string }
   | { name: 'entry'; draft: EntryDraft }
   | { name: 'move'; draft: Partial<Entry> }
-  | { name: 'plan'; plan?: Plan };
+  | { name: 'plan'; id: string }
+  | { name: 'editPlan'; plan?: Plan };
 
 const TABS = [
   { name: 'home', label: 'Home' },
@@ -59,9 +59,11 @@ const TITLES: Record<View['name'], string> = {
   entry: 'Entry',
   move: 'Move between pots',
   plan: 'Plan',
+  editPlan: 'Plan',
 };
 
-function title(view: View): string {
+function title(view: View, plans: Plan[]): string {
+  if (view.name === 'plan') return plans.find((plan) => plan.id === view.id)?.name ?? TITLES.plan;
   if (view.name !== 'entry') return TITLES[view.name];
   return { in: 'Money in', out: 'Money out', opening: 'Opening balance' }[view.draft.kind];
 }
@@ -179,7 +181,8 @@ export function App({ store, shared }: { store: Store; shared: string }) {
     if (commit([{ op: 'put', table: 'entries', row }])) back();
   };
   const remove = (table: 'entries' | 'plans', id: string, question: string) => {
-    if (window.confirm(question) && commit([{ op: 'delete', table, id }])) back();
+    // A deleted plan's own page is one step back, so go past it.
+    if (window.confirm(question) && commit([{ op: 'delete', table, id }])) window.history.go(table === 'plans' ? -2 : -1);
   };
   const openEntry = (entry: Entry) =>
     entry.kind === 'move' ? open({ name: 'move', draft: entry }) : open({ name: 'entry', draft: { ...entry, kind: entry.kind } });
@@ -216,14 +219,14 @@ export function App({ store, shared }: { store: Store; shared: string }) {
       case 'plans':
         return (
           <div className="stack">
-            <button type="button" className="primary" onClick={() => open({ name: 'plan' })}>
+            <button type="button" className="primary" onClick={() => open({ name: 'editPlan' })}>
               New plan
             </button>
             {data.plans.length === 0 && <p className="empty">Set money aside for something, like an application fee. It stays in the pot but no longer counts as free to spend.</p>}
             {[...data.plans]
               .sort((a, b) => Number(a.done) - Number(b.done) || b.createdAt - a.createdAt)
               .map((plan) => (
-                <PlanRow key={plan.id} plan={plan} ledger={data} onOpen={() => open({ name: 'plan', plan })} />
+                <PlanRow key={plan.id} plan={plan} ledger={data} onOpen={() => open({ name: 'plan', id: plan.id })} />
               ))}
           </div>
         );
@@ -268,6 +271,19 @@ export function App({ store, shared }: { store: Store; shared: string }) {
         return <MoveForm ledger={data} draft={draft} onSave={saveEntry} onDelete={saved ? () => remove('entries', draft.id!, 'Delete this move?') : undefined} />;
       }
       case 'plan': {
+        const plan = data.plans.find((one) => one.id === view.id);
+        if (!plan) return <p className="empty">This plan was deleted.</p>;
+        return (
+          <PlanPage
+            plan={plan}
+            ledger={data}
+            openEntry={openEntry}
+            onPay={(draft) => open({ name: 'entry', draft })}
+            onEdit={() => open({ name: 'editPlan', plan })}
+          />
+        );
+      }
+      case 'editPlan': {
         const { plan } = view;
         const used = plan && data.entries.some((entry) => entry.planId === plan.id);
         return (
@@ -290,7 +306,7 @@ export function App({ store, shared }: { store: Store; shared: string }) {
   const isTab = TABS.some((tab) => tab.name === view.name);
   return (
     <Page
-      title={title(view)}
+      title={title(view, data.plans)}
       onBack={isTab ? undefined : back}
       nav={
         <nav aria-label="Main">
@@ -451,39 +467,6 @@ function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; 
         <EntryList entries={newestFirst(entries).slice(0, 8)} settings={settings} openEntry={openEntry} />
       </section>
     </div>
-  );
-}
-
-const KIND_LABEL: Record<Entry['kind'], string> = { opening: 'Opening balance', in: 'Money in', out: 'Money out', move: 'Moved' };
-
-function EntryList({ entries, settings, openEntry }: { entries: Entry[]; settings: Settings; openEntry: (entry: Entry) => void }) {
-  if (entries.length === 0) return <p className="empty">Nothing here.</p>;
-  return (
-    <ul className="entries">
-      {entries.map((entry) => {
-        const from: Pot = entry.mine < 0 ? 'mine' : 'other';
-        const where =
-          entry.kind === 'move'
-            ? `${potName(settings, from)} → ${potName(settings, otherPot(from))}${entry.loan ? ', borrowed or paid back' : ''}`
-            : POTS.filter((pot) => entry[pot] !== 0).map((pot) => potName(settings, pot)).join(' + ');
-        const amount = entry.kind === 'move' ? Math.abs(entry.mine) : entry.mine + entry.other;
-        return (
-          <li key={entry.id}>
-            <button type="button" onClick={() => openEntry(entry)}>
-              <EntryIcon entry={entry} />
-              <span className="what">
-                <strong>{entry.note || entry.category || KIND_LABEL[entry.kind]}</strong>
-                <span className="hint">{[formatDate(entry.date), where, entry.note && entry.category].filter(Boolean).join(' · ')}</span>
-              </span>
-              <span className={`money ${entry.kind}`}>
-                {entry.kind === 'in' && '+'}
-                {rupees(amount)}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

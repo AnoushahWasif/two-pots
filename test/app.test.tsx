@@ -186,6 +186,58 @@ describe('app', () => {
     expect(screen.getByText(/Rs 600 free/)).toBeInTheDocument();
   });
 
+  const plan = { id: 'mehndi', pot: 'other' as const, name: 'Mehndi', budget: 10000000, done: false, createdAt: 1 };
+  const openPlan = async (name: RegExp) => {
+    await user.click(within(screen.getByRole('navigation')).getByText('Plans'));
+    await user.click(button(name));
+  };
+
+  it('pays from a plan without asking which pot, and lists the payment', async () => {
+    seed(opening(500000, 20000000), makeEntry({ mine: -700, note: 'Taxi' }));
+    store.commit([{ op: 'put', table: 'plans', row: plan }]);
+    start();
+    await openPlan(/Mehndi/);
+    expect(screen.getByRole('heading', { name: 'Mehndi' })).toBeInTheDocument();
+    await user.click(button('Pay from this plan'));
+    expect(screen.getByLabelText("Amma's")).toBeChecked();
+    expect(screen.queryByText('Taxi')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Amount'), '45,000');
+    await user.type(screen.getByLabelText('What was it for?'), 'Decor');
+    await user.click(button('Save'));
+    expect(await screen.findByText('Rs 55,000 left')).toBeInTheDocument();
+    expect(button(/Decor/)).toBeInTheDocument();
+    expect(entries().at(-1)).toMatchObject({ kind: 'out', mine: 0, other: -4500000, planId: 'mehndi' });
+  });
+
+  it("sends a plan's payments without anything else from the pot", async () => {
+    seed(
+      opening(500000, 20000000),
+      makeEntry({ other: -11000000, note: 'Hall', planId: 'mehndi' }),
+      makeEntry({ other: -3300, note: 'Medicine' }),
+    );
+    store.commit([{ op: 'put', table: 'plans', row: { ...plan, done: true } }]);
+    start();
+    await openPlan(/Mehndi/);
+    expect(screen.queryByRole('button', { name: 'Pay from this plan' })).not.toBeInTheDocument();
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false });
+    await user.click(button('Send this list'));
+    expect(await screen.findByText(/Copied/)).toBeInTheDocument();
+    const text = await navigator.clipboard.readText();
+    expect(text).toMatch(/Mehndi\nBudget: Rs 100,000\nPaid: Rs 110,000\nOver by: Rs 10,000\n\nPayments:\n- .*Hall: Rs 110,000$/);
+  });
+
+  it('goes back to the plans after deleting one from its page', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    seed(opening(500000, 20000000));
+    store.commit([{ op: 'put', table: 'plans', row: plan }]);
+    start();
+    await openPlan(/Mehndi/);
+    await user.click(button('Edit plan'));
+    await user.click(button('Delete plan'));
+    expect(await screen.findByText('New plan')).toBeInTheDocument();
+    expect(store.getSnapshot().data.plans).toHaveLength(0);
+  });
+
   it('shows a month for each pot and copies one of them', async () => {
     seed(opening(100000, 200000), makeEntry({ other: -7500, category: 'Functions', date: localDate() }));
     start();
