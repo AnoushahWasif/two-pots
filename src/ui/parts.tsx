@@ -37,6 +37,15 @@ export function DateField({ value, onChange }: { value: string; onChange: (value
   );
 }
 
+export function DateRange({ value: { from, to }, onChange }: { value: { from: string; to: string }; onChange: (value: { from: string; to: string }) => void }) {
+  return (
+    <div className="dates">
+      <Field label="From">{(id) => <input id={id} type="date" max={localDate()} value={from} onChange={(e) => onChange({ from: e.target.value, to })} />}</Field>
+      <Field label="To">{(id) => <input id={id} type="date" max={localDate()} value={to} onChange={(e) => onChange({ from, to: e.target.value })} />}</Field>
+    </div>
+  );
+}
+
 export function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: T | null; onChange: (value: T) => void }) {
   const name = useId();
   return (

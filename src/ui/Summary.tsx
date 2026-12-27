@@ -1,44 +1,66 @@
-import { useState } from 'react';
-
-import { addDays, addMonths, formatMonth, localDate } from '../domain/dates';
+import { addMonths, describeDays, formatMonth, localDate } from '../domain/dates';
 import { POTS, potName, type HistoryFilter, type Ledger, type Pot } from '../domain/ledger';
 import { rupees } from '../domain/money';
 import { withEarlyOpenings } from '../domain/opening';
-import { comparedToLastMonth, monthText, potMonth, summaryLines } from '../domain/summary';
+import { comparedToLastMonth, monthDays, potPeriod, summaryLines, summaryText } from '../domain/summary';
 import { Icon } from './art';
-import { ShareButton } from './parts';
+import { Choice, DateRange, ShareButton } from './parts';
 
 type LookAt = (values: Partial<HistoryFilter>) => void;
+/** `dates` is null while going month by month. */
+export type SummaryDays = { month: string; dates: { from: string; to: string } | null };
+type Props = { ledger: Ledger; days: SummaryDays; onDays: (days: SummaryDays) => void; onLook: LookAt };
 
-export function Summary({ ledger, onLook }: { ledger: Ledger; onLook: LookAt }) {
+export function Summary({ ledger, days, onDays, onLook }: Props) {
+  const { month, dates } = days;
   const thisMonth = localDate().slice(0, 7);
   const first = ledger.entries.reduce((min, entry) => (entry.date.slice(0, 7) < min ? entry.date.slice(0, 7) : min), thisMonth);
-  const [month, setMonth] = useState(thisMonth);
+  const go = (count: number) => onDays({ month: addMonths(month, count), dates: null });
+  // Days picked the wrong way round still mean the days between them.
+  const range = !dates ? monthDays(month) : dates.from && dates.to && dates.from > dates.to ? { from: dates.to, to: dates.from } : dates;
+  const title = dates ? describeDays(range.from, range.to) : formatMonth(month);
   return (
     <div className="summary">
-      <div className="months">
-        <button type="button" aria-label="Earlier month" disabled={month <= first} onClick={() => setMonth(addMonths(month, -1))}>
-          <Icon name="back" />
-        </button>
-        <h2 aria-live="polite">{formatMonth(month)}</h2>
-        <button type="button" className="next" aria-label="Later month" disabled={month >= thisMonth} onClick={() => setMonth(addMonths(month, 1))}>
-          <Icon name="back" />
-        </button>
-      </div>
+      <Choice
+        label="When"
+        options={[
+          { value: 'month', label: 'By month' },
+          { value: 'dates', label: 'Pick dates' },
+        ]}
+        value={dates ? 'dates' : 'month'}
+        onChange={(next) => onDays({ month, dates: next === 'dates' ? { from: `${month}-01`, to: month === thisMonth ? localDate() : monthDays(month).to } : null })}
+      />
+      {dates ? (
+        <>
+          <DateRange value={dates} onChange={(next) => onDays({ month, dates: next })} />
+          <h2 aria-live="polite">{title}</h2>
+        </>
+      ) : (
+        <div className="months">
+          <button type="button" aria-label="Earlier month" disabled={month <= first} onClick={() => go(-1)}>
+            <Icon name="back" />
+          </button>
+          <h2 aria-live="polite">{title}</h2>
+          <button type="button" className="next" aria-label="Later month" disabled={month >= thisMonth} onClick={() => go(1)}>
+            <Icon name="back" />
+          </button>
+        </div>
+      )}
       <div className="both">
         {POTS.map((pot) => (
-          <PotSummary key={`${pot} ${month}`} ledger={ledger} pot={pot} month={month} onLook={onLook} />
+          <PotSummary key={`${pot} ${title}`} ledger={ledger} pot={pot} month={dates ? null : month} range={range} title={title} onLook={onLook} />
         ))}
       </div>
     </div>
   );
 }
 
-function PotSummary({ ledger, pot, month, onLook }: { ledger: Ledger; pot: Pot; month: string; onLook: LookAt }) {
-  const data = potMonth(withEarlyOpenings(ledger.entries), pot, month);
+type PotProps = { ledger: Ledger; pot: Pot; month: string | null; range: { from: string; to: string }; title: string; onLook: LookAt };
+
+function PotSummary({ ledger, pot, month, range, title, onLook }: PotProps) {
+  const data = potPeriod(withEarlyOpenings(ledger.entries), pot, range);
   const name = potName(ledger.settings, pot);
-  const compared = comparedToLastMonth(ledger.entries, pot, month);
-  const lastDay = addDays(`${addMonths(month, 1)}-01`, -1);
+  const compared = month && comparedToLastMonth(ledger.entries, pot, month);
   const most = data.categories[0]?.amount ?? 0;
 
   return (
@@ -62,7 +84,7 @@ function PotSummary({ ledger, pot, month, onLook }: { ledger: Ledger; pot: Pot; 
         <ul>
           {data.categories.map((item) => (
             <li key={item.name}>
-              <button type="button" className="look" onClick={() => onLook({ pot, category: item.name, kind: 'out', from: `${month}-01`, to: lastDay })}>
+              <button type="button" className="look" onClick={() => onLook({ pot, category: item.name, kind: 'out', ...range })}>
                 <span className="line">
                   <span>{item.name}</span>
                   <strong>{rupees(item.amount)}</strong>
@@ -75,9 +97,9 @@ function PotSummary({ ledger, pot, month, onLook }: { ledger: Ledger; pot: Pot; 
           ))}
         </ul>
       ) : (
-        <p className="empty">Nothing spent this month.</p>
+        <p className="empty">Nothing spent in this time.</p>
       )}
-      <ShareButton label="Share summary" text={() => monthText(name, month, data)} />
+      <ShareButton label="Share summary" text={() => summaryText(name, title, data)} />
     </section>
   );
 }

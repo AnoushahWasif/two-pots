@@ -1,10 +1,10 @@
 import { allCategories } from '../domain/category';
-import { formatDate, localDate, periodDays, type Period } from '../domain/dates';
+import { describeDays, localDate, periodDays, type Period } from '../domain/dates';
 import { filterEntries, inAndOut, listText, NO_CATEGORY, NO_FILTER, POTS, potName, type Entry, type HistoryFilter, type Ledger, type Pot } from '../domain/ledger';
 import { rupees } from '../domain/money';
 import { withEarlyOpenings } from '../domain/opening';
 import { EntryList } from './EntryList';
-import { bankOptions, Choice, Field, potOptions, ShareButton } from './parts';
+import { bankOptions, Choice, DateRange, Field, potOptions, ShareButton } from './parts';
 
 const PERIODS: { value: Period; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -18,14 +18,6 @@ const ALL = '\0all';
 type Looking = { filter: HistoryFilter; period: Period };
 export const START: Looking = { filter: NO_FILTER, period: 'all' };
 type Props = { ledger: Ledger; openEntry: (entry: Entry) => void; looking: Looking; onLook: (looking: Looking) => void };
-
-function describeDays(from: string, to: string): string {
-  if (!from && !to) return 'All payments';
-  if (!from) return `Until ${formatDate(to)}`;
-  if (!to) return `Since ${formatDate(from)}`;
-  if (from === to) return formatDate(from);
-  return from < to ? `${formatDate(from)} to ${formatDate(to)}` : `${formatDate(to)} to ${formatDate(from)}`;
-}
 
 export function History({ ledger, openEntry, looking, onLook }: Props) {
   const { filter, period } = looking;
@@ -47,10 +39,7 @@ export function History({ ledger, openEntry, looking, onLook }: Props) {
     <div className="stack">
       <Choice label="When" options={PERIODS} value={period} onChange={pickPeriod} />
       {period === 'dates' && (
-        <div className="dates">
-          <Field label="From">{(id) => <input id={id} type="date" max={localDate()} value={filter.from} onChange={(e) => change({ from: e.target.value })} />}</Field>
-          <Field label="To">{(id) => <input id={id} type="date" max={localDate()} value={filter.to} onChange={(e) => change({ to: e.target.value })} />}</Field>
-        </div>
+        <DateRange value={filter} onChange={change} />
       )}
       <Choice<Pot | 'all'> label="Pot" options={[{ value: 'all', label: 'Both' }, ...potOptions(settings)]} value={filter.pot ?? 'all'} onChange={(pot) => change({ pot: pot === 'all' ? null : pot })} />
       <section className="card totals" aria-label="Totals">

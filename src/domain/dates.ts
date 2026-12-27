@@ -62,3 +62,12 @@ export function addMonths(month: string, count: number): string {
   const total = year! * 12 + number! - 1 + count;
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
 }
+
+/** Empty means no limit on that side. */
+export function describeDays(from: string, to: string): string {
+  if (!from && !to) return 'All payments';
+  if (!from) return `Until ${formatDate(to)}`;
+  if (!to) return `Since ${formatDate(from)}`;
+  if (from === to) return formatDate(from);
+  return from < to ? `${formatDate(from)} to ${formatDate(to)}` : `${formatDate(to)} to ${formatDate(from)}`;
+}

@@ -28,7 +28,7 @@ import { triage } from '../src/domain/triage';
 import { parseAmount, rupees } from '../src/domain/money';
 import { suggestEntries } from '../src/domain/suggest';
 import { dueAgain } from '../src/domain/due';
-import { comparedToLastMonth, monthText, potMonth } from '../src/domain/summary';
+import { comparedToLastMonth, potMonth, potPeriod, summaryText } from '../src/domain/summary';
 import { makeEntry, opening } from './make';
 
 afterEach(() => vi.useRealTimers());
@@ -172,9 +172,21 @@ describe('monthly summary', () => {
       expect(potMonth(entries, pot, '2027-01').end).toBe(balances(entries)[pot]);
     }
   });
+  it('adds up for any two days, both included, or with one left open', () => {
+    const days = [
+      makeEntry({ mine: 1000, kind: 'in', date: '2026-11-30' }),
+      makeEntry({ mine: 200, kind: 'in', date: '2026-12-01' }),
+      makeEntry({ mine: -50, category: 'Food', date: '2027-01-10' }),
+      makeEntry({ mine: -7, date: '2027-01-11' }),
+    ];
+    const sum = (from: string, to: string) => potPeriod(days, 'mine', { from, to });
+    expect(sum('2026-12-01', '2027-01-10')).toMatchObject({ start: 1000, in: 200, out: 50, end: 1150, categories: [{ name: 'Food', amount: 50 }] });
+    expect(sum('', '2026-12-01')).toMatchObject({ start: 0, in: 1200, end: 1200 });
+    expect(sum('2027-01-10', '')).toMatchObject({ start: 1200, out: 57, end: 1143 });
+  });
   it('shares one pot without the other one\'s amounts', () => {
-    expect(monthText('Mine', '2026-12', potMonth(entries, 'mine', '2026-12'))).toBe(
-      'Mine, December 2026\nStart of month: Rs 100\nCame in: Rs 20\nSpent: Rs 0\nMoved from the other pot: Rs 7\nLeft: Rs 127',
+    expect(summaryText('Mine', 'December 2026', potMonth(entries, 'mine', '2026-12'))).toBe(
+      'Mine, December 2026\nAt the start: Rs 100\nCame in: Rs 20\nSpent: Rs 0\nMoved from the other pot: Rs 7\nLeft: Rs 127',
     );
   });
   it('steps across years', () => {
