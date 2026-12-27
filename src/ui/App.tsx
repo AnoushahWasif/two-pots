@@ -7,8 +7,6 @@ import {
   allBanks,
   balances,
   bankBalance,
-  CATEGORIES,
-  filterEntries,
   MAIN,
   newestFirst,
   otherPot,
@@ -17,20 +15,19 @@ import {
   potName,
   setAside,
   type Entry,
-  type HistoryFilter,
   type Ledger,
   type Message,
   type Plan,
-  type Pot,
 } from '../domain/ledger';
 import { settleOpenings, withEarlyOpenings } from '../domain/opening';
 import { parseAmount, rupees } from '../domain/money';
 import { EntryForm, type EntryDraft } from './EntryForm';
 import { EntryList } from './EntryList';
 import { Icon, PotArt } from './art';
+import { History, START } from './History';
 import { copiedMessages, MessageList, PasteForm } from './Messages';
 import { MoveForm } from './MoveForm';
-import { AmountField, bankOptions, Choice, Field, potOptions, Problem } from './parts';
+import { AmountField, bankOptions, Choice, Problem } from './parts';
 import { PlanForm, PlanPage, PlanRow } from './Plans';
 import { ConnectForm, SettingsView } from './Settings';
 import { Summary } from './Summary';
@@ -107,6 +104,8 @@ export function App({ store, shared }: { store: Store; shared: string }) {
   const { data, connection, demo } = snapshot;
   const [link, setLink] = useState(() => readConnectLink(window.location.hash));
   const [view, open, back] = useView(shared ? { name: 'paste', text: shared } : { name: 'home' });
+  // Kept here so the list looks the same after opening an entry and coming back.
+  const [looking, setLooking] = useState(START);
   const [pasted, setPasted] = useState<Message[]>([]);
   const [problem, setProblem] = useState('');
 
@@ -224,7 +223,7 @@ export function App({ store, shared }: { store: Store; shared: string }) {
       case 'home':
         return <Home ledger={data} messages={messages.length} open={open} openEntry={openEntry} onPaste={() => void pasteMessages()} />;
       case 'history':
-        return <History ledger={data} openEntry={openEntry} />;
+        return <History ledger={data} openEntry={openEntry} looking={looking} onLook={setLooking} />;
       case 'summary':
         return <Summary ledger={data} />;
       case 'plans':
@@ -485,40 +484,6 @@ function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; 
         <h2>Recent</h2>
         <EntryList entries={newestFirst(withEarlyOpenings(entries)).slice(0, 8)} settings={settings} openEntry={openEntry} />
       </section>
-    </div>
-  );
-}
-
-function History({ ledger, openEntry }: { ledger: Ledger; openEntry: (entry: Entry) => void }) {
-  const [filter, setFilter] = useState<HistoryFilter>({ text: '', pot: null, category: null });
-  const found = filterEntries(withEarlyOpenings(ledger.entries), filter);
-  const pots: readonly Pot[] = filter.pot ? [filter.pot] : POTS;
-  const spent = found.filter((entry) => entry.kind === 'out').reduce((sum, entry) => sum - pots.reduce<number>((all, pot) => all + entry[pot], 0), 0);
-  const categories = [...new Set([...CATEGORIES, ...ledger.entries.map((entry) => entry.category)].filter(Boolean))];
-  return (
-    <div className="stack">
-      <Field label="Search">{(id) => <input id={id} type="search" value={filter.text} onChange={(e) => setFilter({ ...filter, text: e.target.value })} />}</Field>
-      <Choice<Pot | 'all'>
-        label="Pot"
-        options={[{ value: 'all', label: 'Both' }, ...potOptions(ledger.settings)]}
-        value={filter.pot ?? 'all'}
-        onChange={(pot) => setFilter({ ...filter, pot: pot === 'all' ? null : pot })}
-      />
-      <Field label="Category">
-        {(id) => (
-          <select id={id} value={filter.category ?? ''} onChange={(e) => setFilter({ ...filter, category: e.target.value || null })}>
-            <option value="">All</option>
-            {categories.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <p className="line">
-        <span>{found.length} {found.length === 1 ? 'entry' : 'entries'}</span>
-        <strong>{rupees(spent)} spent</strong>
-      </p>
-      <EntryList entries={found} settings={ledger.settings} openEntry={openEntry} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -217,6 +217,30 @@ describe('app', () => {
     await user.click(button('Delete'));
     expect(await screen.findByText('1 entry')).toBeInTheDocument();
     expect(entries()).toHaveLength(1);
+  });
+
+  it('shows what came in and went out between two dates, and remembers them', async () => {
+    seed(
+      { ...opening(100000, 0), date: '2026-10-01' },
+      makeEntry({ kind: 'in', mine: 50000, note: 'Salary', date: '2026-11-05' }),
+      makeEntry({ mine: -20000, note: 'Shoes', category: 'Shopping', date: '2026-11-20' }),
+      makeEntry({ mine: -1000, note: 'Tea', date: '2026-12-01' }),
+    );
+    start();
+    await user.click(within(screen.getByRole('navigation')).getByText('History'));
+    const totals = () => within(screen.getByRole('region', { name: 'Totals' })).getAllByRole('definition').map((one) => one.textContent);
+    expect(totals()).toEqual(['Rs 500', 'Rs 210', 'Rs 290']);
+    await user.click(screen.getByLabelText('Pick dates'));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-30' } });
+    expect(screen.getByText('1 Nov 2026 to 30 Nov 2026')).toBeInTheDocument();
+    expect(totals()).toEqual(['Rs 500', 'Rs 200', 'Rs 300']);
+    expect(screen.queryByText('Tea')).not.toBeInTheDocument();
+    await user.click(button(/Shoes/));
+    await user.click(button('Back'));
+    await vi.waitFor(() => expect(totals()).toEqual(['Rs 500', 'Rs 200', 'Rs 300']));
+    await user.click(screen.getByLabelText('Went out'));
+    expect(totals()).toEqual(['Rs 0', 'Rs 200', 'Rs 200']);
   });
 
   it('sets money aside for a plan', async () => {
