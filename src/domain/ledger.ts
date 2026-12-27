@@ -214,14 +214,44 @@ export function newestFirst(entries: readonly Entry[]): Entry[] {
   return [...entries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt || b.id.localeCompare(a.id));
 }
 
-export type HistoryFilter = { text: string; pot: Pot | null; category: string | null };
+export type HistoryFilter = { text: string; pot: Pot | null; category: string | null; kind: 'in' | 'out' | null; bank: string | null; from: string; to: string };
+export const NO_FILTER: HistoryFilter = { text: '', pot: null, category: null, kind: null, bank: null, from: '', to: '' };
 
 export function filterEntries(entries: readonly Entry[], filter: HistoryFilter): Entry[] {
   const words = filter.text.trim().toLowerCase();
+  // Days picked the wrong way round still mean the days between them.
+  const [from, to] = filter.from && filter.to && filter.from > filter.to ? [filter.to, filter.from] : [filter.from, filter.to];
   return newestFirst(entries).filter(
     (entry) =>
+      (!from || entry.date >= from) &&
+      (!to || entry.date <= to) &&
+      (!filter.kind || entry.kind === filter.kind) &&
+      (filter.bank === null || entry.bank === filter.bank || (entry.kind === 'transfer' && entry.toBank === filter.bank)) &&
       (!filter.pot || entry[filter.pot] !== 0) &&
       (!filter.category || entry.category === filter.category) &&
       (!words || `${entry.note} ${entry.category}`.toLowerCase().includes(words)),
   );
+}
+
+/** Money that came in and went out. Opening balances and moves aren't either. */
+export function inAndOut(entries: readonly Entry[], pot: Pot | null): { in: number; out: number } {
+  const total = { in: 0, out: 0 };
+  for (const entry of entries) {
+    const change = pot ? entry[pot] : entry.mine + entry.other;
+    if (entry.kind === 'in') total.in += change;
+    if (entry.kind === 'out') total.out -= change;
+  }
+  return total;
+}
+
+/** The payments in a list as plain text. With a pot, it leaves out the other one's amounts. */
+export function listText(title: string, entries: readonly Entry[], pot: Pot | null): string {
+  const total = inAndOut(entries, pot);
+  const lines = entries
+    .filter((entry) => entry.kind === 'in' || entry.kind === 'out')
+    .map((entry) => {
+      const change = pot ? entry[pot] : entry.mine + entry.other;
+      return `${formatDate(entry.date)}: ${entry.note || entry.category || (entry.kind === 'in' ? 'Money in' : 'Money out')}, ${change > 0 ? '+' : ''}${rupees(change)}`;
+    });
+  return [title, `Came in: ${rupees(total.in)}`, `Went out: ${rupees(total.out)}`, ...(lines.length > 0 ? ['', ...lines] : [])].join('\n');
 }

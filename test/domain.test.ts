@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readBackup, writeBackup } from '../src/domain/backup';
 import { guessBank, readMessage, readMessages, splitMessages } from '../src/domain/bankMessage';
-import { addMonths, formatMonth, localDate, realDate, validDate } from '../src/domain/dates';
+import { addDays, addMonths, formatMonth, localDate, periodDays, realDate, validDate } from '../src/domain/dates';
 import {
   balances,
   bankBalance,
@@ -10,7 +10,10 @@ import {
   EntrySchema,
   filterEntries,
   findDuplicate,
+  inAndOut,
+  listText,
   newBankId,
+  NO_FILTER,
   overdrawnBy,
   owed,
   planSpent,
@@ -119,8 +122,8 @@ describe('ledger', () => {
   it('filters history, newest first', () => {
     const old = makeEntry({ mine: -1, note: 'Tailor', date: '2026-12-01' });
     const recent = makeEntry({ other: -1, note: 'Tailor again', date: '2026-12-05' });
-    expect(filterEntries([old, recent], { text: 'TAILOR', pot: null, category: null })).toEqual([recent, old]);
-    expect(filterEntries([old, recent], { text: '', pot: 'mine', category: null })).toEqual([old]);
+    expect(filterEntries([old, recent], { ...NO_FILTER, text: 'TAILOR' })).toEqual([recent, old]);
+    expect(filterEntries([old, recent], { ...NO_FILTER, pot: 'mine' })).toEqual([old]);
   });
 });
 
@@ -452,5 +455,41 @@ describe('categories', () => {
   it('prefers what was chosen last time', () => {
     const entries = [makeEntry({ mine: -1, note: 'KFC Gulberg', category: 'Functions', date: '2026-12-02' }), makeEntry({ mine: -1, note: 'KFC Gulberg', category: 'Food', date: '2026-12-01' })];
     expect(guessCategory(entries, 'kfc gulberg')).toBe('Functions');
+  });
+});
+
+describe('money between two dates', () => {
+  const entries = [
+    opening(100000, 100000),
+    makeEntry({ mine: -500, note: 'Tea', date: '2026-12-01' }),
+    makeEntry({ kind: 'in', mine: 300, other: 700, note: 'Gift', date: '2026-12-10' }),
+    makeEntry({ other: -200, category: 'Food', date: '2026-12-31' }),
+    makeEntry({ kind: 'move', mine: 50, other: -50, date: '2026-12-10' }),
+    makeEntry({ kind: 'transfer', toBank: 'meezan', transfer: 40, date: '2026-12-10' }),
+    makeEntry({ mine: -9, bank: 'meezan', date: '2027-01-01' }),
+  ];
+  const pick = (values: Partial<typeof NO_FILTER>) => filterEntries(entries, { ...NO_FILTER, ...values });
+
+  it('includes both days, in either order, and works with one of them', () => {
+    const days = { from: '2026-12-01', to: '2026-12-31' };
+    expect(inAndOut(pick(days), null)).toEqual({ in: 1000, out: 700 });
+    expect(pick({ from: days.to, to: days.from })).toEqual(pick(days));
+    expect(pick({ from: '2026-12-31' })).toHaveLength(2);
+    expect(pick({ to: '2026-12-01' })).toHaveLength(1);
+  });
+  it('counts one pot, type or bank', () => {
+    expect(inAndOut(pick({ pot: 'other' }), 'other')).toEqual({ in: 700, out: 200 });
+    expect(pick({ kind: 'in' })).toHaveLength(1);
+    expect(pick({ bank: 'meezan' }).map((entry) => entry.kind)).toEqual(['out', 'transfer']);
+    expect(pick({ bank: '' })).toHaveLength(6);
+  });
+  it("shares one pot without the other one's amounts", () => {
+    expect(listText("Amma's", pick({ pot: 'other' }), 'other')).toBe("Amma's\nCame in: Rs 7\nWent out: Rs 2\n\n31 Dec 2026: Food, −Rs 2\n10 Dec 2026: Gift, +Rs 7");
+  });
+  it('knows the days of each period, across months and leap years', () => {
+    expect(periodDays('week', '2027-01-03')).toEqual({ from: '2026-12-28', to: '2027-01-03' });
+    expect(periodDays('month', '2027-01-03')).toEqual({ from: '2027-01-01', to: '2027-01-03' });
+    expect(periodDays('lastMonth', '2028-03-31')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
   });
 });
