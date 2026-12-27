@@ -44,7 +44,7 @@ The keys and the address stay the same, and so does everything already in the sh
 
 ## 5. Bank messages
 
-Copy the message and press **Paste message**. It reads who, how much and when, and you tap the pot.
+Copy one message or many and press **Paste message**. It splits them up, reads who, how much and when, and asks what each payment was for. You tap the pot, or save them all together. Messages from before your opening balance are added to the history without changing today's balance.
 
 ### The version that reads messages by itself
 
