@@ -19,6 +19,7 @@ import {
   type Message,
   type Plan,
 } from '../domain/ledger';
+import { localDate } from '../domain/dates';
 import { dueAgain } from '../domain/due';
 import { settleOpenings, withEarlyOpenings } from '../domain/opening';
 import { parseAmount, rupees } from '../domain/money';
@@ -31,7 +32,7 @@ import { MoveForm } from './MoveForm';
 import { AmountField, bankOptions, Choice, Problem } from './parts';
 import { PlanForm, PlanPage, PlanRow } from './Plans';
 import { ConnectForm, SettingsView } from './Settings';
-import { Summary } from './Summary';
+import { Summary, type SummaryDays } from './Summary';
 
 type View =
   | { name: 'home' | 'history' | 'summary' | 'plans' | 'settings' | 'messages' | 'match' }
@@ -107,6 +108,7 @@ export function App({ store, shared }: { store: Store; shared: string }) {
   const [view, open, back] = useView(shared ? { name: 'paste', text: shared } : { name: 'home' });
   // Kept here so the list looks the same after opening an entry and coming back.
   const [looking, setLooking] = useState(START);
+  const [summaryDays, setSummaryDays] = useState<SummaryDays>(() => ({ month: localDate().slice(0, 7), dates: null }));
   const [pasted, setPasted] = useState<Message[]>([]);
   const [problem, setProblem] = useState('');
 
@@ -229,6 +231,8 @@ export function App({ store, shared }: { store: Store; shared: string }) {
         return (
           <Summary
             ledger={data}
+            days={summaryDays}
+            onDays={setSummaryDays}
             onLook={(values) => {
               setLooking({ period: 'dates', filter: { ...START.filter, ...values } });
               open({ name: 'history' });

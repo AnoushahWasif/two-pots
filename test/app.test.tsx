@@ -260,6 +260,32 @@ describe('app', () => {
     expect(screen.getByText('1 entry')).toBeInTheDocument();
   });
 
+  it('shows a summary between two dates, and keeps them after opening a category', async () => {
+    seed(
+      { ...opening(100000, 0), date: '2026-10-01' },
+      makeEntry({ kind: 'in', mine: 50000, date: '2026-11-15' }),
+      makeEntry({ mine: -20000, category: 'Shopping', date: '2026-12-02' }),
+      makeEntry({ mine: -900, category: 'Food', date: '2026-12-20' }),
+    );
+    start();
+    const tab = (name: string) => user.click(within(screen.getByRole('navigation')).getByText(name));
+    await tab('Summary');
+    await user.click(screen.getByLabelText('Pick dates'));
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-10' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-12-05' } });
+    expect(screen.getByRole('heading', { name: '10 Nov 2026 to 5 Dec 2026' })).toBeInTheDocument();
+    const mine = within(screen.getByRole('region', { name: 'Mine' }));
+    expect(mine.getAllByRole('definition').map((one) => one.textContent)).toEqual(['Rs 1,000', 'Rs 500', 'Rs 200', 'Rs 1,300']);
+    expect(screen.queryByText(/than|same as/)).not.toBeInTheDocument();
+    await user.click(button(/Shopping/));
+    expect(screen.getByText('10 Nov 2026 to 5 Dec 2026')).toBeInTheDocument();
+    expect(screen.getByText('1 entry')).toBeInTheDocument();
+    await tab('Summary');
+    expect(screen.getByRole('heading', { name: '10 Nov 2026 to 5 Dec 2026' })).toBeInTheDocument();
+    await user.click(screen.getByLabelText('By month'));
+    expect(button('Later month')).toBeDisabled();
+  });
+
   it('sets money aside for a plan', async () => {
     seed(opening(100000, 0));
     start();

@@ -1,10 +1,10 @@
-import { addMonths, formatMonth, localDate } from './dates';
+import { addDays, addMonths, localDate } from './dates';
 import { NO_CATEGORY, type Entry, type Pot } from './ledger';
 import { rupees } from './money';
 
-export type PotMonth = {
+export type PotPeriod = {
   start: number;
-  /** Opening balance entered this month. */
+  /** Opening balance entered in these days. */
   opening: number;
   in: number;
   out: number;
@@ -14,15 +14,19 @@ export type PotMonth = {
   categories: { name: string; amount: number }[];
 };
 
-/** start + opening + in - out + moved = end, always. `month` is YYYY-MM. */
-export function potMonth(entries: readonly Entry[], pot: Pot, month: string): PotMonth {
+export const monthDays = (month: string) => ({ from: `${month}-01`, to: addDays(`${addMonths(month, 1)}-01`, -1) });
+
+/** `month` is YYYY-MM. */
+export const potMonth = (entries: readonly Entry[], pot: Pot, month: string) => potPeriod(entries, pot, monthDays(month));
+
+/** start + opening + in - out + moved = end, always. Both days are included, and an empty one means no limit. */
+export function potPeriod(entries: readonly Entry[], pot: Pot, { from, to }: { from: string; to: string }): PotPeriod {
   const result = { start: 0, opening: 0, in: 0, out: 0, moved: 0 };
   const categories = new Map<string, number>();
   for (const entry of entries) {
     const change = entry[pot];
-    const entryMonth = entry.date.slice(0, 7);
-    if (change === 0 || entryMonth > month) continue;
-    if (entryMonth < month) result.start += change;
+    if (change === 0 || (to && entry.date > to)) continue;
+    if (entry.date < from) result.start += change;
     else if (entry.kind === 'move' || entry.kind === 'transfer') result.moved += change;
     else if (entry.kind === 'out') {
       result.out -= change;
@@ -52,24 +56,24 @@ export function comparedToLastMonth(entries: readonly Entry[], pot: Pot, month: 
   return { more: spent(month) - spent(previous), previous, sameDays };
 }
 
-/** One pot's month as plain text for a message. It never mentions the other pot's amounts. */
-export function monthText(name: string, month: string, data: PotMonth): string {
+/** One pot's summary as plain text for a message. It never mentions the other pot's amounts. */
+export function summaryText(name: string, period: string, data: PotPeriod): string {
   return [
-    `${name}, ${formatMonth(month)}`,
+    `${name}, ${period}`,
     ...summaryLines(data).map(([label, amount]) => `${label}: ${rupees(amount)}`),
     ...(data.categories.length > 0 ? ['', 'Spent on:', ...data.categories.map((item) => `- ${item.name}: ${rupees(item.amount)}`)] : []),
   ].join('\n');
 }
 
 /** The lines worth showing: spent and left always, the rest only when they say something. */
-export function summaryLines(data: PotMonth): [string, number][] {
+export function summaryLines(data: PotPeriod): [string, number][] {
   const lines: [string, number][] = [
-    ['Start of month', data.start],
+    ['At the start', data.start],
     ['Opening balance', data.opening],
     ['Came in', data.in],
     ['Spent', data.out],
     [data.moved < 0 ? 'Moved to the other pot' : 'Moved from the other pot', Math.abs(data.moved)],
     ['Left', data.end],
   ];
-  return lines.filter(([label, amount]) => amount !== 0 || label === 'Spent' || label === 'Left' || (label === 'Start of month' && data.opening === 0));
+  return lines.filter(([label, amount]) => amount !== 0 || label === 'Spent' || label === 'Left' || (label === 'At the start' && data.opening === 0));
 }
