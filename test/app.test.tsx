@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoStorage } from '../src/data/demo';
 import { bankRow } from '../src/data/changes';
 import { Store } from '../src/data/store';
-import { localDate } from '../src/domain/dates';
+import { addMonths, localDate } from '../src/domain/dates';
 import { App } from '../src/ui/App';
 import { fakeSheet } from './fakeSheet';
 import { makeEntry, opening } from './make';
@@ -241,6 +241,23 @@ describe('app', () => {
     await vi.waitFor(() => expect(totals()).toEqual(['Rs 500', 'Rs 200', 'Rs 300']));
     await user.click(screen.getByLabelText('Went out'));
     expect(totals()).toEqual(['Rs 0', 'Rs 200', 'Rs 200']);
+  });
+
+  it('offers a payment that comes back every month, and opens a category from the summary', async () => {
+    const month = localDate().slice(0, 7);
+    const paid = (ago: number) => makeEntry({ mine: -300000, note: 'Internet', category: 'Bills', date: `${addMonths(month, -ago)}-01` });
+    seed({ ...opening(5000000, 0), date: '2026-01-01' }, paid(2), paid(1));
+    start();
+    await user.click(button('Add Internet'));
+    expect(screen.getByLabelText('Amount')).toHaveValue('3,000');
+    expect(screen.getByLabelText('Category')).toHaveValue('Bills');
+    await user.click(button('Save'));
+    await screen.findByText('In the bank');
+    expect(screen.queryByText('Due again?')).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole('navigation')).getByText('Summary'));
+    expect(screen.getByText(/Spent the same as by this day in/)).toBeInTheDocument();
+    await user.click(button(/Bills.*Rs 3,000/));
+    expect(screen.getByText('1 entry')).toBeInTheDocument();
   });
 
   it('sets money aside for a plan', async () => {

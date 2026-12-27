@@ -9,6 +9,8 @@ export const otherPot = (pot: Pot): Pot => (pot === 'mine' ? 'other' : 'mine');
 
 export const CATEGORIES = ['Applications', 'Functions', 'Food', 'Travel', 'Shopping', 'Bills', 'Health', 'Bank charges', 'Cash', 'Other'] as const;
 
+export const NO_CATEGORY = 'No category';
+
 const paisa = z.number().int().min(-MAX_PAISA).max(MAX_PAISA);
 const id = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
 /** The main bank is '', so everything saved before there were other banks belongs to it. */
@@ -228,7 +230,7 @@ export function filterEntries(entries: readonly Entry[], filter: HistoryFilter):
       (!filter.kind || entry.kind === filter.kind) &&
       (filter.bank === null || entry.bank === filter.bank || (entry.kind === 'transfer' && entry.toBank === filter.bank)) &&
       (!filter.pot || entry[filter.pot] !== 0) &&
-      (!filter.category || entry.category === filter.category) &&
+      (!filter.category || entry.category === filter.category || (filter.category === NO_CATEGORY && !entry.category && entry.kind === 'out')) &&
       (!words || `${entry.note} ${entry.category}`.toLowerCase().includes(words)),
   );
 }
