@@ -24,6 +24,7 @@ import {
 } from '../src/domain/ledger';
 import { settleOpenings, withEarlyOpenings } from '../src/domain/opening';
 import { guessCategory } from '../src/domain/category';
+import { makeStatement } from '../src/domain/statement';
 import { triage } from '../src/domain/triage';
 import { parseAmount, rupees } from '../src/domain/money';
 import { suggestEntries } from '../src/domain/suggest';
@@ -533,5 +534,53 @@ describe('from one month to the next', () => {
   it('finds spending without a category', () => {
     const entries = [pay('2026-12-01', { category: '' }), pay('2026-12-01'), opening(5, 5)];
     expect(filterEntries(entries, { ...NO_FILTER, category: NO_CATEGORY })).toEqual([entries[0]]);
+  });
+});
+
+describe('statement', () => {
+  const settings = { ...DEFAULT_SETTINGS, banks: [{ id: 'meezan', name: 'Meezan' }] };
+  const plans: Plan[] = [{ id: 'p', pot: 'other', name: 'Mehndi', budget: 100, done: false, createdAt: 1 }];
+  const entries = [
+    makeEntry({ kind: 'opening', mine: 100000, other: 500000, date: '2026-11-01' }),
+    makeEntry({ kind: 'opening', mine: 30000, bank: 'meezan', date: '2026-12-05' }),
+    makeEntry({ kind: 'in', mine: 20000, other: 10000, note: 'Gift', date: '2026-12-01' }),
+    makeEntry({ other: -70000, note: 'Decor', category: 'Functions', planId: 'p', date: '2026-12-10' }),
+    makeEntry({ mine: -5000, category: 'Food', bank: 'meezan', date: '2026-12-11' }),
+    makeEntry({ kind: 'move', mine: 4000, other: -4000, loan: true, date: '2026-12-12' }),
+    makeEntry({ kind: 'transfer', toBank: 'meezan', transfer: 1000, date: '2026-12-13' }),
+    makeEntry({ mine: -900, date: '2026-12-31' }),
+  ];
+  const ledger = { settings, plans, entries };
+  const december = { from: '2026-12-01', to: '2026-12-31' };
+
+  it('ends with what is left, for each pot and for both', () => {
+    for (const [pot, left] of [['mine', 148100], ['other', 436000], [null, 584100]] as const) {
+      const made = makeStatement(ledger, pot, december, '2027-01-05');
+      expect(made.rows.at(-1)!.balance).toBe(left);
+      expect(made.start + made.rows.reduce((sum, row) => sum + row.in - row.out, 0)).toBe(left);
+      expect(made.pots.reduce((sum, one) => sum + one.lines.at(-1)![1], 0)).toBe(left);
+    }
+  });
+  it("says nothing about Mine or the other banks in Amma's", () => {
+    const text = JSON.stringify(makeStatement(ledger, 'other', december, '2027-01-05'));
+    expect(text).not.toMatch(/Mine|Meezan|BAHL|Food|148100|20000/);
+    expect(text).toContain('Plan: Mehndi');
+  });
+  it('explains what is left out, and splits the total by bank', () => {
+    const made = makeStatement(ledger, null, december, '2027-01-05');
+    expect(made.notes).toHaveLength(2);
+    expect(made.facts.at(-1)).toEqual(['In each bank', "BAHL Rs 5,581, Meezan Rs 260"]);
+    expect(made.rows[0]).toMatchObject({ what: 'Gift', detail: "Mine + Amma's · BAHL", in: 30000 });
+  });
+  it('stops today, and covers everything when no days are picked', () => {
+    expect(makeStatement(ledger, 'mine', december, '2026-12-11')).toMatchObject({ period: '1 Dec 2026 to 11 Dec 2026', file: 'two-pots-mine-2026-12-01-to-2026-12-11.pdf' });
+    expect(makeStatement(ledger, 'mine', { from: '', to: '' }, '2027-01-05')).toMatchObject({ period: '1 Nov 2026 to 5 Jan 2027', start: 0 });
+  });
+  it('joins small categories, and works with nothing in it', () => {
+    const many = Array.from({ length: 12 }, (_, i) => makeEntry({ mine: -100 * (i + 1), category: `C${i}` }));
+    const { categories } = makeStatement({ settings, plans, entries: many }, 'mine', december, '2027-01-05');
+    expect(categories).toHaveLength(8);
+    expect(categories.at(-1)).toEqual({ name: '5 smaller ones', amount: 1500 });
+    expect(makeStatement({ settings: DEFAULT_SETTINGS, plans: [], entries: [] }, null, december, '2027-01-05')).toMatchObject({ rows: [], categories: [], facts: [['Payments out', '0']] });
   });
 });
