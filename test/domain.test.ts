@@ -13,6 +13,7 @@ import {
   inAndOut,
   listText,
   newBankId,
+  NO_CATEGORY,
   NO_FILTER,
   overdrawnBy,
   owed,
@@ -26,7 +27,8 @@ import { guessCategory } from '../src/domain/category';
 import { triage } from '../src/domain/triage';
 import { parseAmount, rupees } from '../src/domain/money';
 import { suggestEntries } from '../src/domain/suggest';
-import { monthText, potMonth } from '../src/domain/summary';
+import { dueAgain } from '../src/domain/due';
+import { comparedToLastMonth, monthText, potMonth } from '../src/domain/summary';
 import { makeEntry, opening } from './make';
 
 afterEach(() => vi.useRealTimers());
@@ -491,5 +493,33 @@ describe('money between two dates', () => {
     expect(periodDays('month', '2027-01-03')).toEqual({ from: '2027-01-01', to: '2027-01-03' });
     expect(periodDays('lastMonth', '2028-03-31')).toEqual({ from: '2028-02-01', to: '2028-02-29' });
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+  });
+});
+
+describe('from one month to the next', () => {
+  const pay = (date: string, values: Partial<Entry> = {}) => makeEntry({ mine: -300, note: 'Internet', category: 'Bills', date, ...values });
+
+  it('compares a month that is not over with the same days', () => {
+    const entries = [pay('2026-11-05'), pay('2026-11-28', { mine: -1000 }), pay('2026-12-05', { mine: -250 }), pay('2026-11-06', { other: -9, mine: 0 })];
+    expect(comparedToLastMonth(entries, 'mine', '2026-12', '2026-12-10')).toEqual({ more: -50, previous: '2026-11', sameDays: true });
+    expect(comparedToLastMonth(entries, 'mine', '2026-12', '2027-01-02')).toEqual({ more: -1050, previous: '2026-11', sameDays: false });
+    expect(comparedToLastMonth(entries, 'mine', '2026-11', '2026-12-10')).toBeNull();
+  });
+  it('offers a monthly payment from a few days before its day until it is paid', () => {
+    const entries = [pay('2026-10-14'), pay('2026-11-15', { mine: -350 })];
+    expect(dueAgain(entries, '2026-12-09')).toEqual([]);
+    expect(dueAgain(entries, '2026-12-10')).toEqual([{ note: 'Internet', pot: 'mine', bank: '', category: 'Bills', amount: 350, day: 15 }]);
+    expect(dueAgain([...entries, pay('2026-12-01')], '2026-12-20')).toEqual([]);
+    expect(dueAgain(entries, '2027-01-31')).toEqual([]);
+  });
+  it('leaves out weekly shopping, plans, and the same name from another pot', () => {
+    const twice = [pay('2026-10-14'), pay('2026-11-14'), pay('2026-11-21')];
+    const plan = [pay('2026-10-14', { planId: 'p' }), pay('2026-11-14', { planId: 'p' })];
+    const mixed = [pay('2026-10-14'), pay('2026-11-14', { mine: 0, other: -300 })];
+    for (const entries of [twice, plan, mixed]) expect(dueAgain(entries, '2026-12-28')).toEqual([]);
+  });
+  it('finds spending without a category', () => {
+    const entries = [pay('2026-12-01', { category: '' }), pay('2026-12-01'), opening(5, 5)];
+    expect(filterEntries(entries, { ...NO_FILTER, category: NO_CATEGORY })).toEqual([entries[0]]);
   });
 });

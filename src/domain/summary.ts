@@ -1,5 +1,5 @@
-import { formatMonth } from './dates';
-import type { Entry, Pot } from './ledger';
+import { addMonths, formatMonth, localDate } from './dates';
+import { NO_CATEGORY, type Entry, type Pot } from './ledger';
 import { rupees } from './money';
 
 export type PotMonth = {
@@ -26,7 +26,7 @@ export function potMonth(entries: readonly Entry[], pot: Pot, month: string): Po
     else if (entry.kind === 'move' || entry.kind === 'transfer') result.moved += change;
     else if (entry.kind === 'out') {
       result.out -= change;
-      const name = entry.category || 'No category';
+      const name = entry.category || NO_CATEGORY;
       categories.set(name, (categories.get(name) ?? 0) - change);
     } else result[entry.kind] += change;
   }
@@ -35,6 +35,21 @@ export function potMonth(entries: readonly Entry[], pot: Pot, month: string): Po
     end: result.start + result.opening + result.in - result.out + result.moved,
     categories: [...categories].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
   };
+}
+
+/**
+ * How much more (or less, below zero) was spent than the month before. A month that isn't over is
+ * compared with the same days of the last one. Null when there is nothing to compare with.
+ */
+export function comparedToLastMonth(entries: readonly Entry[], pot: Pot, month: string, today = localDate()): { more: number; previous: string; sameDays: boolean } | null {
+  const previous = addMonths(month, -1);
+  const sameDays = month === today.slice(0, 7);
+  const spent = (wanted: string) =>
+    entries
+      .filter((entry) => entry.kind === 'out' && entry.date.slice(0, 7) === wanted && (!sameDays || entry.date.slice(8) <= today.slice(8)))
+      .reduce((sum, entry) => sum - entry[pot], 0);
+  if (!entries.some((entry) => entry.kind === 'out' && entry[pot] !== 0 && entry.date.slice(0, 7) === previous)) return null;
+  return { more: spent(month) - spent(previous), previous, sameDays };
 }
 
 /** One pot's month as plain text for a message. It never mentions the other pot's amounts. */
