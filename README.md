@@ -15,6 +15,7 @@ My bank account holds my money and money I look after for family, and the bank o
 - Money in (to one pot or split), money out, and moves between pots
 - What came in and went out between any two dates, by pot, bank, type or category
 - Summary per pot for a month or any two dates, which can be shared as text without the other pot's amounts
+- A PDF statement for any dates, for one pot or both
 - Spending compared with the month before, and a tap on a category to see what's in it
 - Payments that come back every month are offered when they're due
 - One-tap fill for things entered before
@@ -27,9 +28,11 @@ My bank account holds my money and money I look after for family, and the bank o
 - Light and dark mode
 - Backup to a file, or download the sheet as Excel
 
+<img src="docs/statement.png" alt="A one-page statement with totals, spending by category and every payment" width="420">
+
 ## Stack
 
-React 19, TypeScript, Vite, zod. Java for the Android shell. Google Apps Script and Sheets. GitHub Pages. Vitest.
+React 19, TypeScript, Vite, zod, jsPDF. Java for the Android shell. Google Apps Script and Sheets. GitHub Pages. Vitest.
 
 ## How it fits together
 
@@ -66,7 +69,7 @@ test/         tests, with a fake sheet that runs the real script
 
 ## Results
 
-183 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+192 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 

@@ -6,9 +6,13 @@ import { demoStorage } from '../src/data/demo';
 import { bankRow } from '../src/data/changes';
 import { Store } from '../src/data/store';
 import { addMonths, localDate } from '../src/domain/dates';
+import type { Statement } from '../src/domain/statement';
 import { App } from '../src/ui/App';
 import { fakeSheet } from './fakeSheet';
 import { makeEntry, opening } from './make';
+
+const makePdf = vi.hoisted(() => vi.fn<(made: Statement) => Promise<File>>());
+vi.mock('../src/pdf/make', () => ({ makePdf }));
 
 let sheet: ReturnType<typeof fakeSheet>;
 let store: Store;
@@ -284,6 +288,29 @@ describe('app', () => {
     expect(screen.getByRole('heading', { name: '10 Nov 2026 to 5 Dec 2026' })).toBeInTheDocument();
     await user.click(screen.getByLabelText('By month'));
     expect(button('Later month')).toBeDisabled();
+  });
+
+  it('downloads a statement for the days on screen, and says so when it fails', async () => {
+    seed({ ...opening(100000, 0), date: '2026-10-01' }, makeEntry({ mine: -100, note: 'Tea', date: '2026-11-03' }));
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    makePdf.mockRejectedValueOnce(new Error('offline'));
+    makePdf.mockImplementation((made) => Promise.resolve(new File(['x'], made.file)));
+    start();
+    await user.click(within(screen.getByRole('navigation')).getByText('Summary'));
+    await user.click(screen.getByLabelText('Pick dates'));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-30' } });
+    const card = within(screen.getByRole('region', { name: 'Statement' }));
+    await user.click(card.getByLabelText('Mine'));
+    await user.click(card.getByRole('button', { name: 'Download PDF' }));
+    expect(await card.findByRole('alert')).toHaveTextContent('needs internet');
+    expect(saved).not.toHaveBeenCalled();
+    await user.click(card.getByRole('button', { name: 'Download PDF' }));
+    expect(await card.findByText(/two-pots-mine-2026-11-01-to-2026-11-30\.pdf/)).toBeInTheDocument();
+    expect(saved).toHaveBeenCalledOnce();
+    expect(makePdf.mock.lastCall![0].rows).toHaveLength(1);
   });
 
   it('sets money aside for a plan', async () => {

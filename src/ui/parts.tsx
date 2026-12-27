@@ -67,6 +67,15 @@ export const potOptions = (settings: Settings) => POTS.map((pot: Pot) => ({ valu
 
 export const bankOptions = (settings: Settings) => allBanks(settings).map(({ id, name }) => ({ value: id, label: name }));
 
+export function saveFile(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 const NEW = '\0new';
 
 /** `ask` is for a payment that shouldn't be saved without one. */
