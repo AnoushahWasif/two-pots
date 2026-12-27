@@ -41,6 +41,22 @@ export function formatMonth(month: string): string {
   return `${MONTH_NAMES[number! - 1]} ${year}`;
 }
 
+export function addDays(iso: string, count: number): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  return new Date(Date.UTC(year!, month! - 1, day! + count)).toISOString().slice(0, 10);
+}
+
+export type Period = 'all' | 'week' | 'month' | 'lastMonth' | 'dates';
+
+/** First and last day, both included. Empty means no limit. */
+export function periodDays(period: Exclude<Period, 'dates'>, today = localDate()): { from: string; to: string } {
+  const month = today.slice(0, 7);
+  if (period === 'week') return { from: addDays(today, -6), to: today };
+  if (period === 'month') return { from: `${month}-01`, to: today };
+  if (period === 'lastMonth') return { from: `${addMonths(month, -1)}-01`, to: addDays(`${month}-01`, -1) };
+  return { from: '', to: '' };
+}
+
 export function addMonths(month: string, count: number): string {
   const [year, number] = month.split('-').map(Number);
   const total = year! * 12 + number! - 1 + count;

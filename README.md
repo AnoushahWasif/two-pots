@@ -13,6 +13,7 @@ My bank account holds my money and money I look after for family, and the bank o
 - Two pots that always add up to the bank balance
 - Other banks and wallets: each has its own balance, and moving money between them isn't counted as spending
 - Money in (to one pot or split), money out, and moves between pots
+- What came in and went out between any two dates, by pot, bank, type or category
 - Monthly summary per pot, which can be shared as text without the other pot's amounts
 - One-tap fill for things entered before
 - Borrowing between pots, tracked until it's paid back
@@ -63,7 +64,7 @@ test/         tests, with a fake sheet that runs the real script
 
 ## Results
 
-171 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+176 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 
