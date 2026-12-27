@@ -23,11 +23,12 @@ import {
   type Plan,
   type Pot,
 } from '../domain/ledger';
+import { settleOpenings, withEarlyOpenings } from '../domain/opening';
 import { parseAmount, rupees } from '../domain/money';
 import { EntryForm, type EntryDraft } from './EntryForm';
 import { EntryList } from './EntryList';
 import { Icon, PotArt } from './art';
-import { copiedMessages, MessageCard, PasteForm } from './Messages';
+import { copiedMessages, MessageList, PasteForm } from './Messages';
 import { MoveForm } from './MoveForm';
 import { AmountField, bankOptions, Choice, Field, potOptions, Problem } from './parts';
 import { PlanForm, PlanPage, PlanRow } from './Plans';
@@ -36,7 +37,7 @@ import { Summary } from './Summary';
 
 type View =
   | { name: 'home' | 'history' | 'summary' | 'plans' | 'settings' | 'messages' | 'match' }
-  | { name: 'paste'; text: string }
+  | { name: 'paste'; text: string; why?: string }
   | { name: 'entry'; draft: EntryDraft }
   | { name: 'move'; draft: Partial<Entry> }
   | { name: 'plan'; id: string }
@@ -98,6 +99,8 @@ const STATUS: Record<SyncStatus, string> = {
   'wrong-key': 'The sheet refused this device. Its key may have changed.',
   failed: "The sheet didn't answer properly. Check the script is deployed for Anyone.",
 };
+
+const putEntries = (rows: Entry[]) => rows.map((row): Change => ({ op: 'put', table: 'entries', row }));
 
 export function App({ store, shared }: { store: Store; shared: string }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -174,30 +177,35 @@ export function App({ store, shared }: { store: Store; shared: string }) {
         <Problem>{problem}</Problem>
         <div className="card">
           <p>Type the balance from your bank statement, then say how much of it belongs to each pot.</p>
-          <EntryForm ledger={data} draft={{ kind: 'opening', note: 'Opening balance' }} onSave={(row) => commit([{ op: 'put', table: 'entries', row }])} />
+          <EntryForm ledger={data} draft={{ kind: 'opening', note: 'Opening balance' }} onSave={(rows) => commit(putEntries(rows))} />
         </div>
       </Page>
     );
   }
 
-  const saveEntry = (row: Entry) => {
-    if (commit([{ op: 'put', table: 'entries', row }])) back();
+  const saveEntry = (rows: Entry[]) => {
+    if (commit(putEntries(rows))) back();
   };
   const remove = (table: 'entries' | 'plans', id: string, question: string) => {
     // A deleted plan's own page is one step back, so go past it.
-    if (window.confirm(question) && commit([{ op: 'delete', table, id }])) window.history.go(table === 'plans' ? -2 : -1);
+    if (window.confirm(question) && commit([{ op: 'delete', table, id }, ...putEntries(table === 'entries' ? settleOpenings(data.entries, id, null) : [])])) window.history.go(table === 'plans' ? -2 : -1);
   };
-  const openEntry = (entry: Entry) =>
-    entry.kind === 'move' || entry.kind === 'transfer' ? open({ name: 'move', draft: entry }) : open({ name: 'entry', draft: { ...entry, kind: entry.kind } });
+  const openEntry = (shown: Entry) => {
+    // An opening balance can be listed on an earlier day than the one it's saved with.
+    const entry = data.entries.find((one) => one.id === shown.id) ?? shown;
+    return entry.kind === 'move' || entry.kind === 'transfer' ? open({ name: 'move', draft: entry }) : open({ name: 'entry', draft: { ...entry, kind: entry.kind } });
+  };
 
   const messages = [...pasted, ...data.messages];
-  function handleMessage(message: Message, entry: Entry | null) {
-    const changes: Change[] = entry ? [{ op: 'put', table: 'entries', row: entry }] : [];
-    const isPasted = pasted.includes(message);
-    if (!isPasted) changes.push({ op: 'status', table: 'messages', id: message.id, status: entry ? 'saved' : 'ignored' });
+  function finishMessages(done: Message[], rows: Entry[]) {
+    const captured = done.filter((message) => !pasted.includes(message));
+    const changes: Change[] = [
+      ...putEntries(rows),
+      ...captured.map((message): Change => ({ op: 'status', table: 'messages', id: message.id, status: rows.length > 0 ? 'saved' : 'ignored' })),
+    ];
     if (changes.length > 0 && !commit(changes)) return;
-    if (isPasted) setPasted(pasted.filter((other) => other !== message));
-    if (messages.length === 1) open({ name: 'home' });
+    setPasted(pasted.filter((message) => !done.includes(message)));
+    if (messages.length === done.length) open({ name: 'home' });
   }
 
   function showMessages(found: Message[]) {
@@ -207,8 +215,8 @@ export function App({ store, shared }: { store: Store; shared: string }) {
 
   async function pasteMessages() {
     const found = await copiedMessages();
-    if (found.length > 0) showMessages(found);
-    else open({ name: 'paste', text: '' });
+    if (typeof found === 'string') open({ name: 'paste', text: '', why: found });
+    else showMessages(found);
   }
 
   function content(): ReactNode {
@@ -242,15 +250,14 @@ export function App({ store, shared }: { store: Store; shared: string }) {
               Paste messages
             </button>
             {messages.length === 0 && <p className="empty">No messages waiting.</p>}
-            {messages.map((message) => (
-              <MessageCard key={message.id} ledger={data} message={message} onSave={(entry) => handleMessage(message, entry)} onIgnore={() => handleMessage(message, null)} />
-            ))}
+            <MessageList ledger={data} messages={messages} onDone={finishMessages} />
           </div>
         );
       case 'paste':
         return (
           <PasteForm
             start={view.text}
+            why={view.why}
             onRead={showMessages}
           />
         );
@@ -476,7 +483,7 @@ function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; 
       </section>
       <section className="recent">
         <h2>Recent</h2>
-        <EntryList entries={newestFirst(entries).slice(0, 8)} settings={settings} openEntry={openEntry} />
+        <EntryList entries={newestFirst(withEarlyOpenings(entries)).slice(0, 8)} settings={settings} openEntry={openEntry} />
       </section>
     </div>
   );
@@ -484,7 +491,7 @@ function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; 
 
 function History({ ledger, openEntry }: { ledger: Ledger; openEntry: (entry: Entry) => void }) {
   const [filter, setFilter] = useState<HistoryFilter>({ text: '', pot: null, category: null });
-  const found = filterEntries(ledger.entries, filter);
+  const found = filterEntries(withEarlyOpenings(ledger.entries), filter);
   const pots: readonly Pot[] = filter.pot ? [filter.pot] : POTS;
   const spent = found.filter((entry) => entry.kind === 'out').reduce((sum, entry) => sum - pots.reduce<number>((all, pot) => all + entry[pot], 0), 0);
   const categories = [...new Set([...CATEGORIES, ...ledger.entries.map((entry) => entry.category)].filter(Boolean))];

@@ -3,10 +3,11 @@ import { useState, type FormEvent } from 'react';
 import { localDate, validDate } from '../domain/dates';
 import { EntrySchema, MAIN, otherPot, owed, potName, transferEntry, type Entry, type Ledger, type Pot } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
+import { settleOpenings } from '../domain/opening';
 import { confirmOverdraw } from './EntryForm';
 import { AmountField, amountText, bankOptions, Choice, DateField, Field, Problem } from './parts';
 
-type Props = { ledger: Ledger; draft: Partial<Entry>; onSave: (entry: Entry) => void; onDelete?: () => void };
+type Props = { ledger: Ledger; draft: Partial<Entry>; onSave: (rows: Entry[]) => void; onDelete?: () => void };
 
 export function MoveForm(props: Props) {
   const { ledger, draft } = props;
@@ -52,7 +53,8 @@ function BankMove({ ledger, draft, onSave, onDelete }: Props) {
     if (to === null) return setProblem('Choose the bank it went to.');
     if (!validDate(date) || date > localDate()) return setProblem('Choose a date that is today or earlier.');
     const entry = transferEntry({ id: draft.id, createdAt: draft.createdAt, from, to, amount: size, date, note });
-    if (confirmOverdraw(ledger, [entry])) onSave(entry);
+    const rows = [entry, ...settleOpenings(ledger.entries, entry.id, entry)];
+    if (confirmOverdraw(ledger, rows)) onSave(rows);
   }
 
   return (
@@ -104,7 +106,8 @@ function PotMove({ ledger, draft, onSave, onDelete }: Props) {
       planId: null,
       loan,
     });
-    if (confirmOverdraw(ledger, [entry])) onSave(entry);
+    const rows = [entry, ...settleOpenings(ledger.entries, entry.id, entry)];
+    if (confirmOverdraw(ledger, rows)) onSave(rows);
   }
 
   const direction = (pot: Pot) => `${potName(settings, pot)} → ${potName(settings, otherPot(pot))}`;

@@ -17,7 +17,7 @@ My bank account holds my money and money I look after for family, and the bank o
 - One-tap fill for things entered before
 - Borrowing between pots, tracked until it's paid back
 - Plans: set money aside, pay from it, and send someone the list of payments
-- Paste a bank SMS: it reads who, how much and when, and I tap the pot
+- Paste bank SMS, one or a whole chat of old ones: it reads who, how much and when, asks what it was for, and I tap the pot
 - Match with bank: type the real balance and see what's missing
 - An Android app, with a second version that notices the bank's SMS by itself
 - Works offline and sends changes later
@@ -63,7 +63,7 @@ test/         tests, with a fake sheet that runs the real script
 
 ## Results
 
-144 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+171 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 

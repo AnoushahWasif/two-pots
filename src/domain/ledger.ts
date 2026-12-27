@@ -7,7 +7,7 @@ export const POTS = ['mine', 'other'] as const;
 export type Pot = (typeof POTS)[number];
 export const otherPot = (pot: Pot): Pot => (pot === 'mine' ? 'other' : 'mine');
 
-export const CATEGORIES = ['Applications', 'Functions', 'Food', 'Travel', 'Shopping', 'Bills', 'Bank charges', 'Cash', 'Other'] as const;
+export const CATEGORIES = ['Applications', 'Functions', 'Food', 'Travel', 'Shopping', 'Bills', 'Health', 'Bank charges', 'Cash', 'Other'] as const;
 
 const paisa = z.number().int().min(-MAX_PAISA).max(MAX_PAISA);
 const id = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
@@ -50,7 +50,7 @@ export const EntrySchema = z
           ? mine > 0 || other > 0 || (mine === 0) === (other === 0)
             ? 'Money out comes from exactly one pot'
             : null
-          : mine < 0 || other < 0 || (kind === 'in' && mine + other === 0)
+          : kind === 'in' && (mine < 0 || other < 0 || mine + other === 0)
             ? 'Money in cannot be negative or zero'
             : null;
     if (problem) context.addIssue({ code: 'custom', message: problem });
