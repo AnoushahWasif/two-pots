@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { addMonths, formatMonth, localDate } from '../domain/dates';
 import { POTS, potName, type Ledger, type Pot } from '../domain/ledger';
 import { rupees } from '../domain/money';
+import { withEarlyOpenings } from '../domain/opening';
 import { monthText, potMonth, summaryLines } from '../domain/summary';
 import { Icon } from './art';
 import { ShareButton } from './parts';
@@ -32,7 +33,7 @@ export function Summary({ ledger }: { ledger: Ledger }) {
 }
 
 function PotSummary({ ledger, pot, month }: { ledger: Ledger; pot: Pot; month: string }) {
-  const data = potMonth(ledger.entries, pot, month);
+  const data = potMonth(withEarlyOpenings(ledger.entries), pot, month);
   const name = potName(ledger.settings, pot);
   const most = data.categories[0]?.amount ?? 0;
 

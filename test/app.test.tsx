@@ -102,8 +102,11 @@ describe('app', () => {
     await user.click(button('1 bank message needs a pot'));
     expect(screen.getByText(/this app will match the bank: Rs 7,550/)).toBeInTheDocument();
     await user.click(button('Mine'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose what it was for');
+    await user.selectOptions(screen.getByLabelText('What was it for?'), 'Shopping');
+    await user.click(button('Mine'));
     expect(await screen.findByText('In the bank')).toBeInTheDocument();
-    expect(entries()[1]).toMatchObject({ kind: 'out', mine: -245000, date: localDate(), note: 'Shop' });
+    expect(entries()[1]).toMatchObject({ kind: 'out', category: 'Shopping', mine: -245000, date: localDate(), note: 'Shop' });
     await vi.waitFor(() => expect(sheet.sync().data.messages).toEqual([]));
   });
 
@@ -124,12 +127,54 @@ describe('app', () => {
     expect(await screen.findByRole('button', { name: /Amma's.*Same as last time/ })).toBeInTheDocument();
   });
 
+  it('saves many old messages together without changing the balance', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    seed({ ...opening(1000000, 0), date: '2026-12-25' });
+    start();
+    const text = [
+      'PKR 500.00 credited from SARA EXAMPLE on 01/11/2026',
+      'PKR 90.00 spent at KFC on 02/11/2026',
+      'PKR 70.00 debited to ALI EXAMPLE on 03/11/2026',
+      'Transaction of PKR 40 declined',
+    ].join('\n');
+    await navigator.clipboard.writeText(text);
+    await user.click(button('Paste message'));
+    const all = within(await screen.findByRole('region', { name: 'All messages' }));
+    expect(all.getByRole('button', { name: 'Save 2 as Mine' })).toBeInTheDocument();
+    await user.selectOptions(all.getByLabelText(/1 went out without a category/), 'New category…');
+    await user.type(all.getByLabelText('New category'), 'Tailor');
+    await user.click(all.getByRole('button', { name: 'Use Tailor for 1' }));
+    await user.click(all.getByRole('button', { name: /Ignore 1/ }));
+    await user.click(all.getByRole('button', { name: 'Save 3 as Mine' }));
+    expect(confirm.mock.calls[0]![0]).toContain('Rs 500 came in, Rs 160 went out');
+    expect(await screen.findByText('In the bank')).toBeInTheDocument();
+    expect(entries().slice(1).map((entry) => [entry.mine, entry.category])).toEqual([[50000, ''], [-9000, 'Food'], [-7000, 'Tailor']]);
+    expect(entries().reduce((sum, entry) => sum + entry.mine, 0)).toBe(1000000);
+
+    await user.click(button(/Ali Example/));
+    await user.click(button('Delete'));
+    await vi.waitFor(() => expect(entries()).toHaveLength(3));
+    expect(entries().reduce((sum, entry) => sum + entry.mine, 0)).toBe(1000000);
+  });
+
+  it('keeps a changed message out of saving all, but not one that only got a category', async () => {
+    seed({ ...opening(1000000, 0), date: '2026-10-01' });
+    start('PKR 70 debited to ALI on 03/11/2026\nPKR 80 debited to SARA on 04/11/2026');
+    await user.click(button('Read messages'));
+    for (const select of screen.getAllByLabelText('What was it for?')) await user.selectOptions(select, 'Bills');
+    expect(button('Save 2 as Mine')).toBeInTheDocument();
+    await user.click(screen.getAllByRole('button', { name: 'Change something' })[0]!);
+    await user.type(screen.getByLabelText('Amount'), '5');
+    expect(button('Save 1 as Mine')).toBeInTheDocument();
+  });
+
   it('opens the empty form when something else was copied, without showing it', async () => {
     seed(opening(1000000, 0));
     start();
     await navigator.clipboard.writeText('my-password');
     await user.click(button('Paste message'));
     expect(await screen.findByLabelText('Bank messages')).toHaveValue('');
+    expect(screen.getByText(/doesn't look like a bank message/)).toBeInTheDocument();
   });
 
   it('asks for what an unclear message leaves out', async () => {
@@ -374,6 +419,7 @@ describe('app', () => {
       expect(screen.getByLabelText('Meezan')).toBeChecked();
       expect(screen.getByText(/this app will match the bank: Rs 200/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Amma's/ })).not.toBeInTheDocument();
+      await user.selectOptions(screen.getByLabelText('What was it for?'), 'Other');
       await user.click(button(/^Mine/));
       await vi.waitFor(() => expect(entries()[2]).toMatchObject({ mine: -10000, bank: 'meezan' }));
       cleanup();

@@ -1,7 +1,8 @@
 import { useId, useState, type ReactNode } from 'react';
 
+import { allCategories } from '../domain/category';
 import { localDate } from '../domain/dates';
-import { allBanks, POTS, potName, type Pot, type Settings } from '../domain/ledger';
+import { allBanks, POTS, potName, type Entry, type Pot, type Settings } from '../domain/ledger';
 import { plainAmount } from '../domain/money';
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
@@ -56,6 +57,41 @@ export function Choice<T extends string>({ label, options, value, onChange }: { 
 export const potOptions = (settings: Settings) => POTS.map((pot: Pot) => ({ value: pot, label: potName(settings, pot) }));
 
 export const bankOptions = (settings: Settings) => allBanks(settings).map(({ id, name }) => ({ value: id, label: name }));
+
+const NEW = '\0new';
+
+/** `ask` is for a payment that shouldn't be saved without one. */
+export function CategoryField({ label, value, entries, ask, onChange }: { label: string; value: string; entries: readonly Entry[]; ask?: boolean; onChange: (value: string) => void }) {
+  const names = [...new Set([...allCategories(entries), value].filter(Boolean))];
+  const [typing, setTyping] = useState(false);
+  if (typing) {
+    return (
+      <Field label="New category">
+        {(id) => <input id={id} maxLength={40} autoComplete="off" value={value} onChange={(e) => onChange(e.target.value)} />}
+      </Field>
+    );
+  }
+  return (
+    <Field label={label}>
+      {(id) => (
+        <select
+          id={id}
+          value={value}
+          onChange={(e) => {
+            setTyping(e.target.value === NEW);
+            onChange(e.target.value === NEW ? '' : e.target.value);
+          }}
+        >
+          <option value="">{ask ? 'Choose…' : 'None'}</option>
+          {names.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+          <option value={NEW}>New category…</option>
+        </select>
+      )}
+    </Field>
+  );
+}
 
 /** Text for an amount input. Empty for 0, so typing doesn't start after a zero. */
 export const amountText = (paisa: number) => (paisa === 0 ? '' : plainAmount(paisa));

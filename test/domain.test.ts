@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { readBackup, writeBackup } from '../src/domain/backup';
-import { guessBank, readMessage, readMessages } from '../src/domain/bankMessage';
+import { guessBank, readMessage, readMessages, splitMessages } from '../src/domain/bankMessage';
 import { addMonths, formatMonth, localDate, realDate, validDate } from '../src/domain/dates';
 import {
   balances,
@@ -18,6 +18,9 @@ import {
   type Entry,
   type Plan,
 } from '../src/domain/ledger';
+import { settleOpenings, withEarlyOpenings } from '../src/domain/opening';
+import { guessCategory } from '../src/domain/category';
+import { triage } from '../src/domain/triage';
 import { parseAmount, rupees } from '../src/domain/money';
 import { suggestEntries } from '../src/domain/suggest';
 import { monthText, potMonth } from '../src/domain/summary';
@@ -312,4 +315,142 @@ describe('backup', () => {
     ['a bank that is not in it', altered((data) => (data.entries[1].bank = 'meezan'))],
     ['a plan on the wrong pot', altered((data) => (data.plans[0].pot = 'other'))],
   ])('refuses %s', (_name, text) => expect(() => readBackup(text)).toThrow());
+});
+
+describe('many copied messages', () => {
+  const today = '2026-12-27';
+  const a = 'Dear Customer, your BAHL A/C **0000 has been credited with Rs.67.00 via Fund Transfer from SARA EXAMPLE, BAHL on 20/12/2026 02:59:22.';
+  const b = 'Dear Customer, your BAHL A/C **0000 has been debited with Rs.500.00 on 21/12/2026 for SMS Alert Charges.';
+  const plain = 'PKR 500 debited from your account';
+  it.each([
+    ['one per line', `${a}\n${b}`],
+    ['an empty line between', `${a}\n\n${b}`],
+    ['one after another on a line', `${a} ${b}`],
+    ['a WhatsApp chat', `[20/12, 3:00 pm] Amma: ${a}\n[21/12, 4:00\u202fpm] Amma: ${b}`],
+    ['an older WhatsApp chat', `20/12/2026, 15:00 - Amma: ${a}\n21/12/2026, 16:00 - Amma: ${b}`],
+    ['a name and time above each', `BAHL\n20 Dec 2026 3:00 pm\n${a}\nBAHL\n21 Dec 2026 4:00 pm\n${b}`],
+    ['a chatty message between', `${a}\n\nEid Mubarak from your bank\n\n${b}`],
+  ])('splits %s', (_name, text) => {
+    expect(readMessages(text, today).map((m) => [m.direction, m.amount, m.date, m.party])).toEqual([
+      ['in', 6700, '2026-12-20', 'Sara Example'],
+      ['out', 50000, '2026-12-21', 'SMS Alert Charges'],
+    ]);
+  });
+  it('takes the day from above, below or the chat when the message has none', () => {
+    const days = (text: string) => splitMessages(text, today).map((m) => m.day);
+    expect(days(`20 Dec 2026\n${plain}\n22 Dec 2026, 4:15 pm\n${plain}`)).toEqual(['2026-12-20', '2026-12-22']);
+    expect(days(`${plain}\n20/12/2026 15:00\n${plain}\n22/12/2026 15:00`)).toEqual(['2026-12-20', '2026-12-22']);
+    expect(days(`[28/12, 3:00 pm] Amma: ${plain}\n[20/12, 3:00 pm] Amma: ${plain}`)).toEqual(['2025-12-28', '2026-12-20']);
+    expect(days(plain)).toEqual([null]);
+  });
+  it('keeps one message with several lines together', () => {
+    const text = 'Transaction alert\nPKR 500 debited from A/C 0000\nTo: SARA EXAMPLE\n20/12/2026 02:59\n\nBalance PKR 9,500';
+    const [message, ...rest] = splitMessages(text, today);
+    expect(rest).toEqual([]);
+    expect(message!.day).toBe('2026-12-20');
+    expect(readMessage(message!.text, today)).toMatchObject({ amount: 50000, balance: 950000, otherAmounts: false });
+  });
+  it('does not mix a declined payment or a foreign one into its neighbour', () => {
+    expect(readMessages(`${plain}\nTransaction of PKR 90 declined\nCard used for USD 75.00\n${plain}`, today).map((m) => [m.amount, m.skip !== null])).toEqual([
+      [50000, false],
+      [9000, true],
+      [null, false],
+      [50000, false],
+    ]);
+  });
+  it('is quick with a very long paste', () => {
+    const start = performance.now();
+    expect(splitMessages(Array(2000).fill(a).join('\n'), today)).toHaveLength(2000);
+    splitMessages('1/1/1 '.repeat(20000), today);
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+});
+
+describe('payments from before the opening balance', () => {
+  const start = makeEntry({ kind: 'opening', mine: 1000, other: 5000, date: '2026-12-25' });
+  const save = (entries: Entry[], next: Entry, sameDay = false) => {
+    const rows = [next, ...settleOpenings(entries, next.id, next, sameDay)];
+    return [...entries.filter((one) => !rows.some((row) => row.id === one.id)), ...rows];
+  };
+  const old = makeEntry({ mine: -300, date: '2026-11-10' });
+
+  it("keeps today's balance when old payments are added, changed and deleted", () => {
+    let entries = save([start], old);
+    entries = save(entries, makeEntry({ kind: 'in', mine: 0, other: 700, date: '2026-12-01' }));
+    entries = save(entries, makeEntry({ kind: 'move', mine: 50, other: -50, date: '2026-12-02' }));
+    expect(balances(entries)).toEqual(balances([start]));
+    entries = save(entries, { ...old, mine: -400 });
+    expect(balances(entries)).toEqual(balances([start]));
+    const after = settleOpenings(entries, old.id, null);
+    expect(balances([...entries.filter((one) => one.id !== old.id && one.id !== after[0]!.id), ...after])).toEqual(balances([start]));
+  });
+  it('counts a payment again when its day is moved past the opening', () => {
+    const entries = save(save([start], old), { ...old, date: '2026-12-26' });
+    expect(balances(entries).mine).toBe(700);
+    expect(entries.find((one) => one.id === start.id)).toEqual(start);
+  });
+  it('leaves the opening day to the person', () => {
+    const same = makeEntry({ mine: -300, date: '2026-12-25' });
+    expect(balances(save([start], same)).mine).toBe(700);
+    expect(balances(save([start], same, true)).mine).toBe(1000);
+  });
+  it('corrects each bank after an old transfer', () => {
+    const meezan = makeEntry({ kind: 'opening', mine: 200, date: '2026-12-25', bank: 'meezan' });
+    const entries = save([start, meezan], makeEntry({ kind: 'transfer', toBank: 'meezan', transfer: 400, date: '2026-12-01' }));
+    expect([bankBalance(entries, ''), bankBalance(entries, 'meezan')]).toEqual([6000, 200]);
+    // Less than nothing before the transfer arrived is allowed: an even older deposit may not be entered yet.
+    expect(entries.every((entry) => EntrySchema.safeParse(entry).success)).toBe(true);
+    expect(entries.find((one) => one.id === meezan.id)!.mine).toBe(-200);
+  });
+  it('shows months that add up, starting from the first old payment', () => {
+    const shown = withEarlyOpenings(save([start], old));
+    expect(potMonth(shown, 'mine', '2026-11')).toMatchObject({ opening: 1300, out: 300, end: 1000 });
+    expect(potMonth(shown, 'mine', '2026-12')).toMatchObject({ start: 1000, end: 1000 });
+  });
+});
+
+describe('sorting pasted messages', () => {
+  const ledger = { settings: { ...DEFAULT_SETTINGS, banks: [{ id: 'meezan', name: 'Meezan' }] }, plans: [], entries: [opening(1000000, 0), makeEntry({ mine: -50000, note: 'Shoes' })] };
+  const message = (text: string, id: string) => ({ id, receivedAt: Date.now(), from: 'Pasted', status: 'new' as const, text });
+  const sort = (...texts: string[]) => {
+    vi.useFakeTimers({ now: new Date('2026-12-27T12:00:00+05:00') });
+    return triage(ledger, texts.map((text, i) => message(text, `m${i}`)));
+  };
+  it('throws away one message for each saved payment, not every equal one', () => {
+    const paid = 'PKR 500 debited on 20/12/2026';
+    const { ready, useless } = sort(paid, paid, paid);
+    expect([useless.map((m) => m.id), ready]).toEqual([['m0'], []]);
+  });
+  it('is ready only when nothing has to be checked', () => {
+    const { ready, useless } = sort(
+      'PKR 90 spent at KFC GULBERG on 21/12/2026',
+      'Meezan: PKR 80 credited from SARA EXAMPLE on 21/12/2026',
+      'PKR 70 debited',
+      'PKR 60 debited on 21/12/2026. Fee PKR 5',
+      'PKR 50 debited and credited on 21/12/2026',
+      'Transaction of PKR 40 declined',
+    );
+    expect(ready.map((item) => [item.message.id, item.category, item.bank])).toEqual([['m0', 'Food', ''], ['m1', '', 'meezan']]);
+    expect(useless.map((m) => m.id)).toEqual(['m5']);
+    expect(ready[0]!.entry('other')).toMatchObject({ kind: 'out', mine: 0, other: -9000, note: 'KFC Gulberg', date: '2026-12-21' });
+  });
+  it('leaves payments from the opening day to the person', () => {
+    ledger.entries[0]!.date = '2026-12-21';
+    expect(sort('PKR 90 debited on 21/12/2026').ready).toEqual([]);
+    ledger.entries[0]!.date = '2026-12-20';
+  });
+});
+
+describe('categories', () => {
+  it.each([
+    ['KFC Gulberg', 'Food'],
+    ['CAREEM RIDES', 'Travel'],
+    ['Shell Station', 'Travel'],
+    ['Michelle', ''],
+    ['Sara Example', ''],
+  ])('guesses %s', (name, category) => expect(guessCategory([], name)).toBe(category));
+  it('prefers what was chosen last time', () => {
+    const entries = [makeEntry({ mine: -1, note: 'KFC Gulberg', category: 'Functions', date: '2026-12-02' }), makeEntry({ mine: -1, note: 'KFC Gulberg', category: 'Food', date: '2026-12-01' })];
+    expect(guessCategory(entries, 'kfc gulberg')).toBe('Functions');
+  });
 });

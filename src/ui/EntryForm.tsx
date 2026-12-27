@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from 'react';
 
-import { localDate, validDate } from '../domain/dates';
-import { bankName, CATEGORIES, EntrySchema, MAIN, overdrawnBy, potName, type Entry, type Ledger, type Pot } from '../domain/ledger';
+import { guessCategory } from '../domain/category';
+import { formatDate, localDate, validDate } from '../domain/dates';
+import { bankName, EntrySchema, MAIN, overdrawnBy, potName, type Entry, type Ledger, type Pot } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
+import { openingDay, settleOpenings } from '../domain/opening';
 import { suggestEntries, type Suggestion } from '../domain/suggest';
-import { AmountField, amountText, bankOptions, Choice, DateField, Field, potOptions, Problem } from './parts';
+import { AmountField, amountText, bankOptions, CategoryField, Choice, DateField, Field, potOptions, Problem } from './parts';
 
 type Where = Pot | 'both';
-const CHARGES: (typeof CATEGORIES)[number] = 'Bank charges';
+const CHARGES = 'Bank charges';
 
 /** Asks before a pot goes below zero. The bank allowed the payment, so it can still be recorded. */
 export function confirmOverdraw(ledger: Ledger, next: Entry[]): boolean {
@@ -21,9 +23,27 @@ export function confirmOverdraw(ledger: Ledger, next: Entry[]): boolean {
   return window.confirm(`${lines.join('\n')}\n\nSave anyway? You can move money between the pots afterwards.`);
 }
 
+type BeforeOpeningProps = { ledger: Ledger; bank: string; date: string; included: boolean; onChange: (included: boolean) => void; isNew: boolean };
+
+/** Says what happens to today's balance when a payment is older than the opening balance. */
+export function BeforeOpening({ ledger, bank, date, included, onChange, isNew }: BeforeOpeningProps) {
+  const opening = openingDay(ledger.entries, bank, date);
+  if (!opening) return null;
+  if (!opening.same) {
+    return <p className="hint">Your opening balance of {formatDate(opening.day)} already includes this, so today&apos;s balance stays the same.</p>;
+  }
+  if (!isNew) return null;
+  return (
+    <label className="check">
+      <input type="checkbox" checked={included} onChange={(e) => onChange(e.target.checked)} />
+      <span>My opening balance from this day already included it</span>
+    </label>
+  );
+}
+
 export type EntryDraft = Partial<Entry> & { kind: 'in' | 'out' | 'opening' };
 
-export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger; draft: EntryDraft; onSave: (entry: Entry) => void; onDelete?: () => void }) {
+export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger; draft: EntryDraft; onSave: (rows: Entry[]) => void; onDelete?: () => void }) {
   const { settings, plans } = ledger;
   const { kind } = draft;
   const startMine = Math.abs(draft.mine ?? 0);
@@ -39,6 +59,9 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   const [date, setDate] = useState(draft.date ?? localDate());
   const [note, setNote] = useState(draft.note ?? '');
   const [category, setCategory] = useState(draft.category ?? '');
+  // Follows what is typed until a category is picked by hand.
+  const [guessing, setGuessing] = useState(kind === 'out' && !draft.id && !draft.category);
+  const [included, setIncluded] = useState(false);
   const [planId, setPlanId] = useState(draft.planId ?? '');
   const [problem, setProblem] = useState('');
 
@@ -57,11 +80,17 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
   // Until one has been saved and shows up in the suggestions by itself.
   const offerCharge = isNew && kind === 'out' && !draft.planId && !note.trim() && !suggestions.some((item) => item.category === CHARGES);
 
+  function changeNote(text: string) {
+    setNote(text);
+    if (guessing) setCategory(guessCategory(ledger.entries, text));
+  }
+
   function fill(item: Suggestion) {
     setNote(item.note);
     setWhere(item.pot);
     setBank(item.bank);
     setCategory(item.category);
+    setGuessing(false);
     setPlanId(item.planId ?? '');
     // An amount already typed is this payment's real one.
     if (!amount.trim()) setAmount(amountText(item.amount));
@@ -89,12 +118,13 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
       other: sign * other || 0,
       date,
       note: note.trim(),
-      category,
+      category: category.trim(),
       planId: kind === 'out' && usablePlans.some((plan) => plan.id === planId) ? planId : null,
       loan: false,
       bank,
     });
-    if (confirmOverdraw(ledger, [entry])) onSave(entry);
+    const rows = [entry, ...settleOpenings(ledger.entries, entry.id, entry, included)];
+    if (confirmOverdraw(ledger, rows)) onSave(rows);
   }
 
   const full = parseAmount(amount) ?? 0;
@@ -104,7 +134,7 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
     <form onSubmit={submit} className="stack">
       <AmountField label="Amount" value={amount} onChange={setAmount} />
       <Field label={kind === 'out' ? 'What was it for?' : 'Where is it from?'}>
-        {(id) => <input id={id} maxLength={200} autoComplete="off" value={note} onChange={(e) => setNote(e.target.value)} />}
+        {(id) => <input id={id} maxLength={200} autoComplete="off" value={note} onChange={(e) => changeNote(e.target.value)} />}
       </Field>
       {(suggestions.length > 0 || offerCharge) && (
         <div className="quick" role="group" aria-label="Fill in from before">
@@ -115,6 +145,7 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
               onClick={() => {
                 setNote('Bank charge');
                 setCategory(CHARGES);
+                setGuessing(false);
               }}
             >
               <strong>Bank charge</strong>
@@ -149,16 +180,15 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
         />
       )}
       {kind === 'out' && (
-        <Field label="Category">
-          {(id) => (
-            <select id={id} value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">None</option>
-              {[...new Set([...CATEGORIES, category].filter(Boolean))].map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <CategoryField
+          label="Category"
+          value={category}
+          entries={ledger.entries}
+          onChange={(name) => {
+            setCategory(name);
+            setGuessing(false);
+          }}
+        />
       )}
       {kind === 'out' && usablePlans.length > 0 && (
         <Field label="Part of a plan?">
@@ -175,6 +205,13 @@ export function EntryForm({ ledger, draft, onSave, onDelete }: { ledger: Ledger;
         </Field>
       )}
       <DateField value={date} onChange={setDate} />
+      {kind === 'opening' ? (
+        ledger.entries.some((entry) => entry.bank === bank && entry.date < date) && (
+          <p className="hint">Older payments were added after this was typed, so this is what you had before them.</p>
+        )
+      ) : (
+        <BeforeOpening ledger={ledger} bank={bank} date={date} included={included} onChange={setIncluded} isNew={!draft.id} />
+      )}
       <Problem>{problem}</Problem>
       <button className="primary">Save</button>
       {onDelete && (
