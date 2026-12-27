@@ -9,7 +9,7 @@ import { BackupError, MAX_BACKUP_BYTES, readBackup, writeBackup } from '../domai
 import { localDate } from '../domain/dates';
 import { BankSchema, bankBalance, EntrySchema, newBankId, potName, SettingsSchema, type Bank, type Ledger } from '../domain/ledger';
 import { parseAmount, rupees } from '../domain/money';
-import { AmountField, Field, Problem } from './parts';
+import { AmountField, Field, Problem, saveFile } from './parts';
 
 export function ConnectForm({ onConnect }: { onConnect: (connection: Connection) => void }) {
   const [url, setUrl] = useState('');
@@ -178,12 +178,8 @@ export function SettingsView({ ledger, snapshot, store, commit }: { ledger: Ledg
 
   function download() {
     const { entries, plans, settings } = ledger;
-    const url = URL.createObjectURL(new Blob([writeBackup({ entries, plans, settings })], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `two-pots-${localDate()}.json`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    saveFile(new Blob([writeBackup({ entries, plans, settings })], { type: 'application/json' }), `two-pots-${localDate()}.json`);
+
   }
 
   async function restore(event: ChangeEvent<HTMLInputElement>) {

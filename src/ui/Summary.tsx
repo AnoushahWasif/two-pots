@@ -5,6 +5,7 @@ import { withEarlyOpenings } from '../domain/opening';
 import { comparedToLastMonth, monthDays, potPeriod, summaryLines, summaryText } from '../domain/summary';
 import { Icon } from './art';
 import { Choice, DateRange, ShareButton } from './parts';
+import { StatementCard } from './StatementCard';
 
 type LookAt = (values: Partial<HistoryFilter>) => void;
 /** `dates` is null while going month by month. */
@@ -51,6 +52,7 @@ export function Summary({ ledger, days, onDays, onLook }: Props) {
           <PotSummary key={`${pot} ${title}`} ledger={ledger} pot={pot} month={dates ? null : month} range={range} title={title} onLook={onLook} />
         ))}
       </div>
+      <StatementCard key={title} ledger={ledger} range={range} title={title} />
     </div>
   );
 }
