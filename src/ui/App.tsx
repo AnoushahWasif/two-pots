@@ -19,6 +19,7 @@ import {
   type Message,
   type Plan,
 } from '../domain/ledger';
+import { dueAgain } from '../domain/due';
 import { settleOpenings, withEarlyOpenings } from '../domain/opening';
 import { parseAmount, rupees } from '../domain/money';
 import { EntryForm, type EntryDraft } from './EntryForm';
@@ -225,7 +226,15 @@ export function App({ store, shared }: { store: Store; shared: string }) {
       case 'history':
         return <History ledger={data} openEntry={openEntry} looking={looking} onLook={setLooking} />;
       case 'summary':
-        return <Summary ledger={data} />;
+        return (
+          <Summary
+            ledger={data}
+            onLook={(values) => {
+              setLooking({ period: 'dates', filter: { ...START.filter, ...values } });
+              open({ name: 'history' });
+            }}
+          />
+        );
       case 'plans':
         return (
           <div className="stack">
@@ -393,6 +402,7 @@ function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; 
   const totals = balances(entries);
   const debt = owed(entries);
   const positive = Math.max(0, totals.mine) + Math.max(0, totals.other);
+  const due = dueAgain(entries).slice(0, 3);
   return (
     <div className="home">
       <section aria-label="Pots" className="hero">
@@ -474,6 +484,22 @@ function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; 
             </button>
           </div>
         )}
+        {due.length > 0 && (
+          <div className="card stack" role="group" aria-label="Due again">
+            <h2>Due again?</h2>
+            {due.map((item) => (
+              <div key={`${item.pot} ${item.bank} ${item.note}`} className="line">
+                <span>
+                  <strong>{item.note}</strong> {rupees(item.amount)}
+                  <span className="hint"> from {potName(settings, item.pot)}, last month on the {ordinal(item.day)}</span>
+                </span>
+                <button type="button" onClick={() => open({ name: 'entry', draft: { kind: 'out', [item.pot]: -item.amount, note: item.note, category: item.category, bank: item.bank } })}>
+                  Add {item.note}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
         {messages > 0 && (
           <button type="button" className="inbox" onClick={() => open({ name: 'messages' })}>
             {messages} bank {messages === 1 ? 'message needs' : 'messages need'} a pot
@@ -487,6 +513,8 @@ function Home({ ledger, messages, open, openEntry, onPaste }: { ledger: Ledger; 
     </div>
   );
 }
+
+const ordinal = (day: number) => `${day}${day > 3 && day < 21 ? 'th' : (['th', 'st', 'nd', 'rd'][day % 10] ?? 'th')}`;
 
 function Match({ ledger, open }: { ledger: Ledger; open: (view: View) => void }) {
   const [text, setText] = useState('');

@@ -1,6 +1,6 @@
 import { allCategories } from '../domain/category';
 import { formatDate, localDate, periodDays, type Period } from '../domain/dates';
-import { filterEntries, inAndOut, listText, NO_FILTER, POTS, potName, type Entry, type HistoryFilter, type Ledger, type Pot } from '../domain/ledger';
+import { filterEntries, inAndOut, listText, NO_CATEGORY, NO_FILTER, POTS, potName, type Entry, type HistoryFilter, type Ledger, type Pot } from '../domain/ledger';
 import { rupees } from '../domain/money';
 import { withEarlyOpenings } from '../domain/opening';
 import { EntryList } from './EntryList';
@@ -71,7 +71,7 @@ export function History({ ledger, openEntry, looking, onLook }: Props) {
         </dl>
       </section>
       <Field label="Search">{(id) => <input id={id} type="search" value={filter.text} onChange={(e) => change({ text: e.target.value })} />}</Field>
-      <details>
+      <details open={filter.category ? true : undefined}>
         <summary>More filters{filter.kind || filter.category || filter.bank !== null ? ' (on)' : ''}</summary>
         <div className="stack">
           <Choice<'in' | 'out' | 'all'>
@@ -91,7 +91,7 @@ export function History({ ledger, openEntry, looking, onLook }: Props) {
             {(id) => (
               <select id={id} value={filter.category ?? ''} onChange={(e) => change({ category: e.target.value || null })}>
                 <option value="">All</option>
-                {allCategories(entries).map((name) => (
+                {[...allCategories(entries), NO_CATEGORY].map((name) => (
                   <option key={name}>{name}</option>
                 ))}
               </select>

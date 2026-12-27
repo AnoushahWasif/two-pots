@@ -1,4 +1,4 @@
-import { localDate } from '../domain/dates';
+import { addMonths, localDate } from '../domain/dates';
 import type { Entry } from '../domain/ledger';
 import { settingRows } from './changes';
 
@@ -30,15 +30,17 @@ export function demoStorage(): Storage {
       { id: 'plan-mehndi', pot: 'other', name: 'Mehndi function', budget: 120_000_00, done: false, createdAt: 2 },
     ],
     entries: [
-      entry(1, 20, { kind: 'opening', mine: 60_000_00, other: 240_000_00, note: 'Opening balance' }),
+      entry(1, 20, { kind: 'opening', mine: 67_000_00, other: 240_000_00, note: 'Opening balance' }),
       entry(2, 12, { other: -45_000_00, note: 'Decor advance', category: 'Functions', planId: 'plan-mehndi' }),
       entry(3, 9, { mine: -14_200_00, note: 'University application', category: 'Applications', planId: 'plan-fee' }),
       entry(4, 5, { kind: 'move', mine: 5_000_00, other: -5_000_00, note: 'Until payday', loan: true }),
       entry(5, 2, { other: -18_750_00, note: 'Fabric and lace', category: 'Shopping', planId: 'plan-mehndi' }),
+      entry(10, 0, { mine: -3_500_00, note: 'Internet', category: 'Bills', date: `${addMonths(day(0).slice(0, 7), -2)}-01` }),
+      entry(11, 0, { mine: -3_500_00, note: 'Internet', category: 'Bills', date: `${addMonths(day(0).slice(0, 7), -1)}-01` }),
       entry(7, 20, { kind: 'opening', mine: 18_000_00, note: 'Opening balance, Meezan', bank: 'meezan' }),
       entry(8, 3, { mine: -1_650_00, note: 'Groceries', category: 'Food', bank: 'meezan' }),
       entry(9, 2, { kind: 'transfer', bank: '', toBank: 'meezan', transfer: 10_000_00 }),
-      entry(6, 1, { kind: 'in', mine: 35_000_00, note: 'Freelance payment', category: 'Other' }),
+      entry(6, 1, { kind: 'in', mine: 35_000_00, note: 'Freelance payment' }),
     ],
     messages: [
       {
