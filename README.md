@@ -15,6 +15,8 @@ My bank account holds my money and money I look after for family, and the bank o
 - Money in (to one pot or split), money out, and moves between pots
 - What came in and went out between any two dates, by pot, bank, type or category
 - Monthly summary per pot, which can be shared as text without the other pot's amounts
+- Spending compared with the month before, and a tap on a category to see what's in it
+- Payments that come back every month are offered when they're due
 - One-tap fill for things entered before
 - Borrowing between pots, tracked until it's paid back
 - Plans: set money aside, pay from it, and send someone the list of payments
@@ -64,7 +66,7 @@ test/         tests, with a fake sheet that runs the real script
 
 ## Results
 
-176 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
+181 web tests, plus Java tests for the message filter and an emulator run in CI that texts the app. The web tests run the real sheet script against a fake sheet: two devices syncing, offline changes, repeated requests, and hand-edited rows.
 
 ## Limitations
 
